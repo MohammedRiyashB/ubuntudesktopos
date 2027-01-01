@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${API_BASE_URL:?Missing Render environment variable API_BASE_URL}"
-: "${WEBSOCKET_BASE_URL:?Missing Render environment variable WEBSOCKET_BASE_URL}"
+: "\${API_BASE_URL:?Missing Render environment variable API_BASE_URL}"
+: "\${WEBSOCKET_BASE_URL:?Missing Render environment variable WEBSOCKET_BASE_URL}"
 
 python3 - <<'PY'
 import json
@@ -31,7 +31,7 @@ config = {
 Path("config.js").write_text(
     "window.UBUNTU_DESKTOP_CONFIG = "
     + json.dumps(config, indent=2)
-    + ";\\n",
+    + ";\n",
     encoding="utf-8",
 )
 print("Generated config.js from Render environment variables.")
