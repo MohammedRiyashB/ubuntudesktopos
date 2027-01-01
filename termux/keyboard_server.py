@@ -119,8 +119,8 @@ $('typing').addEventListener('keydown',e=>{
 });
 document.querySelectorAll('[data-key]').forEach(b=>b.addEventListener('click',()=>{
  const name=b.dataset.key;
- if(name==='CTRL_ALT_T'){send({type:'chord',keys:['CTRL','ALT','T']});return}
- if(name==='SPACE'){sendText(' ');return}
+ if(name==='CTRL_ALT_T'){send({type:'chord',keys:['CTRL','ALT','T']});$('typing').focus();return}
+ if(name==='SPACE'){sendText(' ');$('typing').focus();return}
  keyTap(name);$('typing').focus();
 }));
 document.querySelectorAll('[data-mod]').forEach(b=>b.addEventListener('click',()=>{
