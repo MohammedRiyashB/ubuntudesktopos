@@ -7,6 +7,13 @@ if [[ -z "${DESKTOP_TOKEN:-}" ]]; then
   export DESKTOP_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
   echo "DESKTOP_TOKEN (keep private): $DESKTOP_TOKEN"
 fi
+if [[ -z "${DESKTOP_PIN:-}" ]]; then
+  export DESKTOP_PIN="$(python -c 'import secrets; print(f"{secrets.randbelow(900000)+100000:06d}')' )"
+  echo "DESKTOP_PIN (enter this on your TV; keep private): $DESKTOP_PIN"
+fi
+if [[ -z "${DESKTOP_SESSION_SECRET:-}" ]]; then
+  export DESKTOP_SESSION_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+fi
 
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
