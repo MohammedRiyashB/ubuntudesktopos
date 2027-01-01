@@ -46,7 +46,7 @@ curl -fsSL https://raw.githubusercontent.com/MohammedRiyashB/ubuntudesktopos/mai
 
 The script installs the Termux dependencies, starts the local server on port **8765**, and opens the keyboard page in Chrome. Rotate the phone to landscape. Tap a key once to enter fullscreen. The keyboard has QWERTY, function keys, navigation, modifiers, arrow keys, and a numeric keypad; it includes key-click sound and haptic feedback.
 
-Keep Termux running while using the keyboard. The TV frontend reconnects to the configured phone hotspot address automatically when the desktop session is connected.
+Keep Termux running while using the keyboard. The TV frontend connects to the phone keyboard as soon as the TV page opens. Use the K120-style digit keys to enter the six-digit PIN before the desktop connects; after connection, the same keys control Linux.
 
 ## TV controls
 
