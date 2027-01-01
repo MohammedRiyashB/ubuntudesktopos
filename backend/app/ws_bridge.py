@@ -13,7 +13,8 @@ HOST = os.environ.get("WS_HOST", "0.0.0.0")
 PORT = int(os.environ.get("WS_PORT", "6080"))
 
 async def bridge(ws):
-    query = urllib.parse.parse_qs(urllib.parse.urlparse(ws.request.path).query)
+    path = getattr(ws, "path", None) or ws.request.path
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(path).query)
     supplied = query.get("token", [""])[0]
     if not TOKEN or supplied != TOKEN:
         await ws.close(code=1008, reason="Unauthorized")
