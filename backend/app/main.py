@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import socket
 import time
@@ -70,7 +71,7 @@ def health():
 def create_session(body: PinRequest, request: Request):
     if not PIN or not SESSION_SECRET:
         raise HTTPException(status_code=503, detail="Desktop PIN is not configured in the Kaggle backend.")
-    if not __import__("re").fullmatch(r"\d{6}", PIN):
+    if not re.fullmatch(r"\d{6}", PIN):
         raise HTTPException(status_code=503, detail="Backend DESKTOP_PIN must contain exactly six digits.")
 
     client = request.client.host if request.client else "unknown"
