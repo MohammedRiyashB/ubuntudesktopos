@@ -10,6 +10,8 @@
   let audioNextTime = 0;
   let soundEnabled = false;
   let toastTimer = null;
+  let keyboardShift = false;
+  let keyboardNumbers = false;
 
   const showToast = message => {
     const toast = $("toast");
@@ -109,8 +111,54 @@
     else await startSound();
   };
 
+  const setKeyboardOpen = open => {
+    const panel = $("keyboardPanel");
+    panel.classList.toggle("hidden", !open);
+    const button = $(' [data-action="keyboard"]'.trim());
+    if (button) button.setAttribute("aria-pressed", String(open));
+    $("keyboardCheck").textContent = open ? "✓" : "";
+    if (open) closeMenu();
+    else {
+      keyboardShift = false;
+      $("keyboardKeys").querySelector('[data-key="shift"]').classList.remove("active");
+    }
+  };
+
+  const sendDesktopKey = key => {
+    if (!rfb) { showToast("Connect the desktop first."); return; }
+    try {
+      if (key === "shift") {
+        keyboardShift = !keyboardShift;
+        $("keyboardKeys").querySelector('[data-key="shift"]').classList.toggle("active", keyboardShift);
+        return;
+      }
+      if (key === "123") {
+        keyboardNumbers = !keyboardNumbers;
+        $("keyboardNumbers").classList.toggle("hidden", !keyboardNumbers);
+        return;
+      }
+      if (key === "space") key = " ";
+      if (key === "backspace") {
+        rfb.sendKey(0xff08);
+      } else if (key === "enter") {
+        rfb.sendKey(0xff0d);
+      } else {
+        const value = keyboardShift && key.length === 1 ? key.toUpperCase() : key;
+        for (const char of value) rfb.sendKey(char.codePointAt(0));
+      }
+      if (keyboardShift) {
+        keyboardShift = false;
+        $("keyboardKeys").querySelector('[data-key="shift"]').classList.remove("active");
+      }
+      try { rfb.focus(); } catch (_) {}
+    } catch (_) {
+      showToast("Keyboard input is not available in this desktop session.");
+    }
+  };
+
   const disconnect = async () => {
     await stopSound();
+    setKeyboardOpen(false);
     if (rfb) { try { rfb.disconnect(); } catch (_) {} }
     rfb = null;
     sessionToken = "";
@@ -219,13 +267,22 @@
     const action = actionButton ? actionButton.dataset.action : "";
     if (!action) return;
     if (action === "fullscreen") { closeMenu(); toggleFullscreen(); }
+    if (action === "keyboard") setKeyboardOpen($("keyboardPanel").classList.contains("hidden"));
     if (action === "sound") toggleSound();
   });
   document.addEventListener("click", event => {
     if (!$("appMenu").contains(event.target) && event.target !== $("menuBtn")) closeMenu();
   });
+  $("keyboardClose").addEventListener("click", () => setKeyboardOpen(false));
+  $("keyboardKeys").addEventListener("click", event => {
+    const keyButton = event.target.closest("[data-key]");
+    if (keyButton) sendDesktopKey(keyButton.dataset.key);
+  });
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape") closeMenu();
+    if (event.key === "Escape") {
+      if (!$("keyboardPanel").classList.contains("hidden")) setKeyboardOpen(false);
+      else closeMenu();
+    }
   });
   $("screen").addEventListener("contextmenu", event => event.preventDefault());
   $("screen").addEventListener("pointerdown", () => {
