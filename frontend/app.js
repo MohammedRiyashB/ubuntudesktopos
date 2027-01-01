@@ -6,10 +6,7 @@
   let fitToScreen = true;
   let toastTimer = null;
 
-  const setStatus = (label, online = false) => {
-    $("statusText").textContent = String(label).toUpperCase();
-    $("statusDot").classList.toggle("online", !!online);
-  };
+  const setStatus = () => {};
 
   const setHint = message => { $("hint").textContent = message; };
   const showToast = message => {
@@ -54,7 +51,7 @@
     $("screenLoading").classList.remove("hidden");
     $("connectBtn").disabled = false;
     $("connectBtn").innerHTML = '<span>CONNECT TO DESKTOP</span><b>→</b>';
-    setStatus("Ready to connect", false);
+
     setHint("Connect to your running desktop session to continue.");
     document.body.classList.remove("in-workspace");
     showToast("Desktop disconnected");
@@ -68,6 +65,8 @@
   const closeHelp = () => $("helpOverlay").classList.add("hidden");
 
   $("connectBtn").addEventListener("click", async () => {
+    // Fullscreen must be requested directly from the user click before async work.
+    try { if (!document.fullscreenElement) await $("appShell").requestFullscreen(); } catch (_) {}
     if (!cfg.apiBase || !cfg.websocketBase) {
       setHint("Connection URLs are missing from config.js.");
       return;
@@ -94,7 +93,7 @@
         throw new Error(message);
       }
 
-      setStatus("Loading remote viewer", false);
+
       const { default: RFB } = await import("https://cdn.jsdelivr.net/gh/novnc/noVNC@v1.5.0/core/rfb.js");
       if (!RFB) throw new Error("Remote viewer module could not load.");
 
@@ -111,24 +110,21 @@
 
       rfb.addEventListener("connect", () => {
         $("screenLoading").classList.add("hidden");
-        setStatus("Connected", true);
-        showToast("Ubuntu desktop connected");
+        showToast("Remote desktop ready");
       });
       rfb.addEventListener("disconnect", event => {
         $("screenLoading").classList.remove("hidden");
         const reason = event.detail && event.detail.reason;
-        setStatus("Disconnected", false);
-        showToast(reason || "Desktop connection closed");
+        showToast(reason || "Remote session ended");
       });
       rfb.addEventListener("credentialsrequired", () => {
-        setStatus("VNC authentication required", false);
+  
         showToast("The VNC server requested a password.");
       });
-      setStatus("Connecting to desktop", false);
+
       closeMenu();
     } catch (error) {
       const message = error && error.message ? error.message : String(error);
-      setStatus("Connection failed", false);
       setHint(message);
       button.disabled = false;
       button.innerHTML = '<span>TRY AGAIN</span><b>→</b>';
