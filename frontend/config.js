@@ -1,2 +1,5 @@
-// Set only the current tunnel URLs here. Enter the private session token in the browser prompt.
-window.UBUNTU_DESKTOP_CONFIG = { apiBase: "", websocketBase: "" };
+// Temporary Cloudflare Quick Tunnel endpoints for this Kaggle session.
+window.UBUNTU_DESKTOP_CONFIG = {
+  apiBase: "https://pig-financing-following-pittsburgh.trycloudflare.com",
+  websocketBase: "wss://consumption-aqua-outcomes-active.trycloudflare.com"
+};
