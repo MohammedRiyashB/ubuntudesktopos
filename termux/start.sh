@@ -2,7 +2,7 @@
 set -euo pipefail
 
 pkg update -y
-pkg install -y python git
+pkg install -y python git iproute2
 
 REPO="$HOME/ubuntudesktopos"
 if [ ! -d "$REPO/.git" ]; then
