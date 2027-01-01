@@ -4,6 +4,7 @@
   const $ = id => document.getElementById(id);
   let rfb = null;
   let sessionToken = "";
+  let phoneSocket = null;
   let fitToScreen = true;
   let toastTimer = null;
 
@@ -32,6 +33,7 @@
     } catch (_) { showToast("Fullscreen is not available in this browser."); }
   };
   const disconnect = () => {
+    if (phoneSocket) { try { phoneSocket.close(); } catch (_) {} phoneSocket = null; }
     if (rfb) { try { rfb.disconnect(); } catch (_) {} }
     rfb = null;
     sessionToken = "";
@@ -44,6 +46,40 @@
     document.body.classList.remove("in-workspace");
     showToast("Desktop disconnected");
   };
+  const pairPhoneKeyboard = () => {
+    closeMenu();
+    if (!rfb) { showToast("Connect the Linux desktop first."); return; }
+    const host = window.prompt("Enter your phone hotspot IP address (shown by the Termux keyboard server):");
+    if (!host) return;
+    const address = host.trim().replace(/^https?:\\/\\//, "").replace(/\\/$/, "");
+    if (!/^[a-zA-Z0-9.:-]+$/.test(address)) { showToast("Invalid phone IP address."); return; }
+    try { if (phoneSocket) phoneSocket.close(); } catch (_) {}
+    try {
+      phoneSocket = new WebSocket("ws://" + address + ":8765/ws?role=tv");
+      phoneSocket.onopen = () => showToast("Phone keyboard connected");
+      phoneSocket.onclose = () => showToast("Phone keyboard disconnected");
+      phoneSocket.onerror = () => showToast("Phone keyboard connection failed. Check same hotspot and TV browser local-network permissions.");
+      phoneSocket.onmessage = event => {
+        if (!rfb || typeof event.data !== "string") return;
+        let msg;
+        try { msg = JSON.parse(event.data); } catch (_) { return; }
+        const keys = {ESC:0xff1b,TAB:0xff09,ENTER:0xff0d,SPACE:0x20,UP:0xff52,DOWN:0xff54,LEFT:0xff51,RIGHT:0xff53,HOME:0xff50,END:0xff57,PGUP:0xff55,PGDN:0xff56,DEL:0xffff,CTRL:0xffe3,ALT:0xffe9,F1:0xffbe,F2:0xffbf,F5:0xffc2};
+        if (msg.type === "key") {
+          if (msg.key === "CTRL_ALT_T") {
+            [0xffe3,0xffe9,0x74].forEach(k => { rfb.sendKey(k,"Unidentified",true); rfb.sendKey(k,"Unidentified",false); });
+          } else if (keys[msg.key]) {
+            const k = keys[msg.key]; rfb.sendKey(k,"Unidentified",true); rfb.sendKey(k,"Unidentified",false);
+          }
+        } else if (msg.type === "text" && typeof msg.text === "string") {
+          for (const ch of msg.text) {
+            const cp = ch.codePointAt(0), sym = cp <= 0xff ? cp : (0x01000000 | cp);
+            rfb.sendKey(sym,"Unidentified",true); rfb.sendKey(sym,"Unidentified",false);
+          }
+        }
+      };
+    } catch (_) { showToast("Could not start phone keyboard connection."); }
+  };
+
   const openHelp = () => {
     closeMenu();
     $("helpOverlay").classList.remove("hidden");
