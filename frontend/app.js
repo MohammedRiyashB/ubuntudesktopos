@@ -8,7 +8,7 @@ import RFB from "https://cdn.jsdelivr.net/npm/@novnc/novnc@1.5.0/core/rfb.js";
     $("statusDot").classList.toggle("online", !!online);
   };
   $("connectBtn").addEventListener("click", async () => {
-    if (!cfg.apiBase || !cfg.websocketBase || !cfg.sessionToken) {
+    if (!cfg.apiBase || !cfg.websocketBase || !sessionToken) {
       $("hint").textContent = "Set apiBase, websocketBase and sessionToken in frontend/config.js first.";
       return;
     }
