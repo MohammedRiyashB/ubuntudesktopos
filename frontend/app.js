@@ -147,8 +147,18 @@
       candidate.onclose = () => {
         if (phoneConnectTimeout) { clearTimeout(phoneConnectTimeout); phoneConnectTimeout = null; }
         if (phoneSocket === candidate) phoneSocket = null;
-        if (!connected) phoneHostIndex = (phoneHostIndex + 1) % phoneKeyboardHosts.length;
-        phoneRetryTimer = setTimeout(connectPhoneKeyboard, 250);
+        let retryDelay = 250;
+        if (!connected) {
+          if (phoneHostIndex + 1 < phoneKeyboardHosts.length) {
+            phoneHostIndex += 1;
+          } else {
+            phoneHostIndex = 0;
+            retryDelay = 3000;
+          }
+        } else {
+          retryDelay = 1200;
+        }
+        phoneRetryTimer = setTimeout(connectPhoneKeyboard, retryDelay);
       };
       candidate.onmessage = event => {
         if (typeof event.data !== "string") return;
@@ -295,6 +305,10 @@
         $("welcome").classList.remove("hidden");
         $("connectBtn").disabled = false;
         $("connectBtn").innerHTML = "<span>CONNECT</span><b>→</b>";
+      });
+      rfb.addEventListener("securityfailure", event => {
+        const reason = event.detail && event.detail.reason;
+        showToast(reason || "The remote desktop security handshake failed.");
       });
       rfb.addEventListener("credentialsrequired", () => showToast("The VNC server requested a password."));
       closeMenu();
