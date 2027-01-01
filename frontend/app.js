@@ -7,9 +7,8 @@
   let toastTimer = null;
 
   const setStatus = (label, online = false) => {
-    $("statusText").textContent = label;
+    $("statusText").textContent = String(label).toUpperCase();
     $("statusDot").classList.toggle("online", !!online);
-    $("screenState").textContent = online ? "Stream connected" : label;
   };
 
   const setHint = message => { $("hint").textContent = message; };
@@ -22,7 +21,7 @@
   };
 
   const closeMenu = () => {
-    $("appMenu").classList.add("hidden");
+    $("appMenu").classList.remove("open");
     $("menuBtn").setAttribute("aria-expanded", "false");
   };
 
@@ -54,7 +53,7 @@
     $("welcome").classList.remove("hidden");
     $("screenLoading").classList.remove("hidden");
     $("connectBtn").disabled = false;
-    $("connectBtn").innerHTML = '<span>Connect desktop</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
+    $("connectBtn").innerHTML = '<span>CONNECT TO DESKTOP</span><b>→</b>';
     setStatus("Ready to connect", false);
     setHint("Connect to your running desktop session to continue.");
     document.body.classList.remove("in-workspace");
@@ -74,12 +73,12 @@
       return;
     }
 
-    const token = window.prompt("Enter the private desktop session token:");
-    if (!token) return;
+    const token = $("tokenInput").value.trim();
+    if (!token) { setHint("Enter your temporary Kaggle session token."); $("tokenInput").focus(); return; }
 
     const button = $("connectBtn");
     button.disabled = true;
-    button.textContent = "Connecting…";
+    button.textContent = "CONNECTING…";
     setStatus("Checking session", false);
     setHint("Verifying your desktop session…");
 
@@ -132,15 +131,15 @@
       setStatus("Connection failed", false);
       setHint(message);
       button.disabled = false;
-      button.innerHTML = '<span>Try again</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
+      button.innerHTML = '<span>TRY AGAIN</span><b>→</b>';
     }
   });
 
   $("menuBtn").addEventListener("click", event => {
     event.stopPropagation();
     const menu = $("appMenu");
-    const opening = menu.classList.contains("hidden");
-    menu.classList.toggle("hidden", !opening);
+    const opening = !menu.classList.contains("open");
+    menu.classList.toggle("open", opening);
     $("menuBtn").setAttribute("aria-expanded", String(opening));
   });
 
@@ -182,4 +181,5 @@
   // Let the browser deliver the full mouse button and wheel stream to noVNC.
   // Suppress only the browser's own context menu over the remote desktop.
   $("screen").addEventListener("contextmenu", event => event.preventDefault());
+  $("loginPanel").addEventListener("submit", event => { event.preventDefault(); $("connectBtn").click(); });
 })();
