@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export DEBIAN_FRONTEND=noninteractive
 
-# Set this yourself in the Kaggle cell before running this script.
+# The user chooses the desktop PIN; the Termux keyboard has no PIN.
 if [[ ! "${DESKTOP_PIN:-}" =~ ^[0-9]{6}$ ]]; then
-  echo "ERROR: Set DESKTOP_PIN to your own six digits first."
-  echo 'Example: DESKTOP_PIN="123456" bash kaggle/start.sh'
+  echo "ERROR: DESKTOP_PIN must be exactly six digits."
+  echo 'Run: DESKTOP_PIN="YOUR6DIGITPIN" bash kaggle/start.sh'
   exit 1
 fi
 
@@ -18,12 +18,15 @@ export AUDIO_DEVICE="${AUDIO_DEVICE:-RemoteDesktop.monitor}"
 
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
-  xvfb xfce4 xfce4-goodies xfce4-terminal dbus-x11 x11vnc xdotool \
+  xvfb xfce4 xfce4-goodies xfce4-terminal dbus-x11 x11vnc xdotool x11-xserver-utils \
   thunar thunar-archive-plugin file-roller mousepad \
-  fonts-dejavu fonts-noto-core fonts-noto-extra fonts-liberation \
+  fonts-dejavu fonts-noto-core fonts-noto-extra fonts-noto-color-emoji fonts-liberation \
   ca-certificates curl wget unzip xdg-utils pulseaudio pulseaudio-utils
 
-# Install official Google Chrome Stable on amd64 Kaggle runtimes.
+# Ensure the Python API and WebSocket bridge dependencies exist in a fresh Kaggle session.
+python -m pip install --quiet --disable-pip-version-check -r "$ROOT/backend/requirements.txt"
+
+# Google Chrome Stable (64-bit Kaggle CPU images are amd64).
 ARCH="$(dpkg --print-architecture)"
 if [[ "$ARCH" == "amd64" ]]; then
   wget -q -O /tmp/google-chrome-stable.deb \
@@ -31,7 +34,7 @@ if [[ "$ARCH" == "amd64" ]]; then
   apt-get install -y -qq /tmp/google-chrome-stable.deb
   rm -f /tmp/google-chrome-stable.deb
 else
-  echo "Chrome Stable is not available for this runtime architecture ($ARCH); keeping Firefox/desktop tools."
+  echo "NOTICE: Google Chrome Stable requires amd64; this runtime is $ARCH."
 fi
 
 DESKTOP_HOME="${HOME:-/root}"
@@ -41,39 +44,73 @@ export XDG_RUNTIME_DIR=/tmp/runtime-ubuntu-desktop
 mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 
-# Create a virtual audio output so Linux applications have a sound device.
-mkdir -p /run/pulse
-pulseaudio --system --disallow-exit --exit-idle-time=-1 --daemonize=yes >/tmp/ubuntu-pulseaudio.log 2>&1 || true
+# Virtual PulseAudio sink; its monitor is streamed only when Enable Sound is selected on TV.
+pulseaudio --system --disallow-exit --exit-idle-time=-1 --daemonize=yes \
+  --log-target=file:/tmp/ubuntu-pulseaudio.log >/dev/null 2>&1 || true
 export PULSE_SERVER=unix:/run/pulse/native
-for _ in $(seq 1 10); do
-  if pactl info >/dev/null 2>&1; then break; fi
+PULSE_READY=0
+for _ in $(seq 1 15); do
+  if pactl info >/dev/null 2>&1; then PULSE_READY=1; break; fi
   sleep 1
 done
-pactl load-module module-null-sink sink_name=RemoteDesktop sink_properties=device.description=RemoteDesktop >/dev/null 2>&1 || true
-pactl set-default-sink RemoteDesktop >/dev/null 2>&1 || true
-export PULSE_SINK=RemoteDesktop
+if [[ "$PULSE_READY" == "1" ]]; then
+  if ! pactl list short sinks | awk '{print $2}' | grep -qx "RemoteDesktop"; then
+    pactl load-module module-null-sink sink_name=RemoteDesktop sink_properties=device.description=RemoteDesktop >/dev/null
+  fi
+  pactl set-default-sink RemoteDesktop >/dev/null
+  export PULSE_SINK=RemoteDesktop
+  echo "Virtual audio output ready: RemoteDesktop"
+else
+  echo "WARNING: PulseAudio did not start. Desktop video and mouse will work; Enable Sound will be unavailable."
+fi
 
-Xvfb :1 -screen 0 1920x1080x24 -ac +extension RANDR >/tmp/ubuntu-xvfb.log 2>&1 &
+# 1080p virtual display; do not expose the VNC TCP port outside the Kaggle container.
+Xvfb :1 -screen 0 1920x1080x24 -dpi 96 -ac -nolisten tcp +extension RANDR >/tmp/ubuntu-xvfb.log 2>&1 &
+XVFB_PID=$!
 sleep 2
-dbus-launch --exit-with-session startxfce4 >/tmp/ubuntu-xfce.log 2>&1 &
-sleep 5
+xset s off >/dev/null 2>&1 || true
+xset s noblank >/dev/null 2>&1 || true
+xset -dpms >/dev/null 2>&1 || true
 
-# Desktop appearance and familiar folders.
+dbus-launch --exit-with-session startxfce4 >/tmp/ubuntu-xfce.log 2>&1 &
+XFCE_PID=$!
+sleep 7
+
 xfconf-query -c xsettings -p /Net/ThemeName -s Adwaita-dark 2>/dev/null || true
 xfconf-query -c xsettings -p /Net/IconThemeName -s Adwaita 2>/dev/null || true
 xfconf-query -c xfwm4 -p /general/theme -s Default 2>/dev/null || true
 xdg-settings set default-web-browser google-chrome.desktop 2>/dev/null || true
 
-x11vnc -display :1 -forever -shared -localhost -nopw -rfbport 5900 >/tmp/ubuntu-x11vnc.log 2>&1 &
-echo "Desktop ready: XFCE 1920x1080 + Chrome Stable (amd64) + virtual audio output."
-echo "Your six-digit PIN is configured. Do not publish it."
-echo "Downloads folder: $DESKTOP_HOME/Downloads"
-echo "API: 8000 | authenticated desktop/audio WebSocket: 6080"
+# x11vnc forwards the actual USB mouse buttons and wheel events through VNC.
+x11vnc -display :1 -forever -shared -localhost -nopw -rfbport 5900 \
+  -wait 5 -defer 5 -threads -repeat >/tmp/ubuntu-x11vnc.log 2>&1 &
+VNC_PID=$!
 
 cd "$ROOT"
-uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 &
+python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --no-access-log &
 API_PID=$!
 python -m backend.app.ws_bridge &
 WS_PID=$!
-trap 'kill "$API_PID" "$WS_PID" 2>/dev/null || true' EXIT
+
+cleanup() {
+  kill "$WS_PID" "$API_PID" "$VNC_PID" "$XFCE_PID" "$XVFB_PID" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+for _ in $(seq 1 30); do
+  if curl -fsS http://127.0.0.1:8000/health >/tmp/ubuntu-health.json 2>/dev/null && \
+     (echo >/dev/tcp/127.0.0.1/5900) 2>/dev/null; then
+    break
+  fi
+  sleep 1
+done
+
+echo
+echo "UBUNTUDESKTOPOS BACKEND READY"
+cat /tmp/ubuntu-health.json 2>/dev/null || true
+echo "PIN: configured (not printed)"
+echo "Desktop: XFCE 1920x1080 | VNC localhost:5900"
+echo "API: http://127.0.0.1:8000 | WebSocket bridge: port 6080"
+echo "Downloads: $DESKTOP_HOME/Downloads"
+echo "Keep this Kaggle session running."
 wait
