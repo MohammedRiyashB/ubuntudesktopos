@@ -127,6 +127,7 @@ document.querySelectorAll('[data-mod]').forEach(b=>b.addEventListener('click',()
  const name=b.dataset.mod;
  if(mods.has(name)){mods.delete(name);b.classList.remove('active')}
  else{mods.add(name);b.classList.add('active')}
+ $('typing').focus();
 }));
 $('copyIp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('ip').textContent);$('copyIp').textContent='COPIED';setTimeout(()=>$('copyIp').textContent='COPY IP',1200)}catch(_){$('copyIp').textContent='SELECT IP'}});
 $('fullscreen').addEventListener('click',async()=>{try{await document.documentElement.requestFullscreen();$('fullscreen').textContent='FULLSCREEN ACTIVE'}catch(_){$('fullscreen').textContent='Use Chrome menu → Full screen'}});
