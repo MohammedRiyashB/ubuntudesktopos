@@ -49,35 +49,55 @@
   const pairPhoneKeyboard = () => {
     closeMenu();
     if (!rfb) { showToast("Connect the Linux desktop first."); return; }
-    const host = window.prompt("Enter your phone hotspot IP address (shown by the Termux keyboard server):");
+    const host = window.prompt("Enter the phone hotspot IP shown on your Termux keyboard page (example: 192.168.43.1). Chrome may ask to allow local-network access.");
     if (!host) return;
     const address = host.trim().replace(/^https?:\\/\\//, "").replace(/\\/$/, "");
-    if (!/^[a-zA-Z0-9.:-]+$/.test(address)) { showToast("Invalid phone IP address."); return; }
+    if (!/^[a-zA-Z0-9.:-]+$/.test(address)) { showToast("Invalid phone hotspot IP address."); return; }
     try { if (phoneSocket) phoneSocket.close(); } catch (_) {}
     try {
       phoneSocket = new WebSocket("ws://" + address + ":8765/ws?role=tv");
-      phoneSocket.onopen = () => showToast("Phone keyboard connected");
+      phoneSocket.onopen = () => showToast("Phone keyboard connected. Allow local-network access in Chrome if prompted.");
       phoneSocket.onclose = () => showToast("Phone keyboard disconnected");
-      phoneSocket.onerror = () => showToast("Phone keyboard connection failed. Check same hotspot and TV browser local-network permissions.");
+      phoneSocket.onerror = () => showToast("Phone keyboard connection failed. Check the hotspot IP and Chrome local-network permission.");
       phoneSocket.onmessage = event => {
         if (!rfb || typeof event.data !== "string") return;
         let msg;
         try { msg = JSON.parse(event.data); } catch (_) { return; }
-        const keys = {ESC:0xff1b,TAB:0xff09,ENTER:0xff0d,SPACE:0x20,UP:0xff52,DOWN:0xff54,LEFT:0xff51,RIGHT:0xff53,HOME:0xff50,END:0xff57,PGUP:0xff55,PGDN:0xff56,DEL:0xffff,CTRL:0xffe3,ALT:0xffe9,F1:0xffbe,F2:0xffbf,F5:0xffc2};
+        const keys = {
+          ESC:0xff1b,TAB:0xff09,ENTER:0xff0d,SPACE:0x20,BACKSPACE:0xff08,DELETE:0xffff,
+          UP:0xff52,DOWN:0xff54,LEFT:0xff51,RIGHT:0xff53,HOME:0xff50,END:0xff57,
+          PAGEUP:0xff55,PAGEDOWN:0xff56,F1:0xffbe,F2:0xffbf,F3:0xffc0,F4:0xffc1,
+          F5:0xffc2,F6:0xffc3,F7:0xffc4,F8:0xffc5,F9:0xffc6,F10:0xffc7,F11:0xffc8,F12:0xffc9
+        };
+        const modifiers = {CTRL:0xffe3,ALT:0xffe9,SHIFT:0xffe1};
+        const send = (sym, down) => rfb.sendKey(sym, "Unidentified", down);
+        const tap = sym => { send(sym,true); send(sym,false); };
         if (msg.type === "key") {
-          if (msg.key === "CTRL_ALT_T") {
-            [0xffe3,0xffe9,0x74].forEach(k => { rfb.sendKey(k,"Unidentified",true); rfb.sendKey(k,"Unidentified",false); });
-          } else if (keys[msg.key]) {
-            const k = keys[msg.key]; rfb.sendKey(k,"Unidentified",true); rfb.sendKey(k,"Unidentified",false);
+          const sym = keys[msg.key] || modifiers[msg.key];
+          if (!sym) return;
+          if (typeof msg.down === "boolean") send(sym,msg.down);
+          else tap(sym);
+        } else if (msg.type === "chord" && Array.isArray(msg.keys)) {
+          const pressed = [];
+          for (const name of msg.keys) {
+            const sym = modifiers[name] || (name.length === 1 ? name.toLowerCase().codePointAt(0) : keys[name]);
+            if (!sym) continue;
+            send(sym,true); pressed.push(sym);
           }
+          for (const sym of [...pressed].reverse()) send(sym,false);
         } else if (msg.type === "text" && typeof msg.text === "string") {
-          for (const ch of msg.text) {
-            const cp = ch.codePointAt(0), sym = cp <= 0xff ? cp : (0x01000000 | cp);
-            rfb.sendKey(sym,"Unidentified",true); rfb.sendKey(sym,"Unidentified",false);
+          const held = [];
+          for (const name of (Array.isArray(msg.modifiers) ? msg.modifiers : [])) {
+            if (modifiers[name]) { send(modifiers[name],true); held.push(modifiers[name]); }
           }
+          for (const ch of msg.text) {
+            const cp = ch.codePointAt(0);
+            tap(cp <= 0xff ? cp : (0x01000000 | cp));
+          }
+          for (const sym of held.reverse()) send(sym,false);
         }
       };
-    } catch (_) { showToast("Could not start phone keyboard connection."); }
+    } catch (_) { showToast("Could not start the phone keyboard connection."); }
   };
 
   const openHelp = () => {
@@ -158,6 +178,7 @@
     if (action === "fullscreen") toggleFullscreen();
     if (action === "fit") setFit(!fitToScreen);
     if (action === "input") openHelp();
+    if (action === "phone-keyboard") pairPhoneKeyboard();
     if (action === "disconnect") disconnect();
   });
   $("closeHelpBtn").addEventListener("click", closeHelp);
