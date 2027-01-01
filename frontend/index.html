@@ -34,9 +34,9 @@
     <form id="loginPanel" autocomplete="off">
       <div class="eyebrow"><span></span> PRIVATE CLOUD SESSION</div>
       <div id="logo">UBUNTU <span>CLOUD</span></div>
-      <p>Your Linux workspace, streamed securely to your TV. Enter your active session key to continue.</p>
-      <label for="tokenInput">SESSION ACCESS TOKEN</label>
-      <input id="tokenInput" type="password" placeholder="Paste your temporary session token" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p>Your Linux workspace, streamed securely to your TV. Enter your desktop PIN to continue.</p>
+      <label for="tokenInput">DESKTOP PIN</label>
+      <input id="tokenInput" type="password" placeholder="Enter your 6-digit PIN" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false">
       <button id="connectBtn" type="button"><span>CONNECT TO DESKTOP</span><b>→</b></button>
       <div id="hint" role="status" aria-live="polite">Your Kaggle desktop session must be running.</div>
       <div class="login-foot"><i></i> SECURE REMOTE SESSION</div>
