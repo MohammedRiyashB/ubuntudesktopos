@@ -8,15 +8,17 @@ import RFB from "https://cdn.jsdelivr.net/npm/@novnc/novnc@1.5.0/core/rfb.js";
     $("statusDot").classList.toggle("online", !!online);
   };
   $("connectBtn").addEventListener("click", async () => {
-    if (!cfg.apiBase || !cfg.websocketBase || !sessionToken) {
-      $("hint").textContent = "Set apiBase, websocketBase and sessionToken in frontend/config.js first.";
+    if (!cfg.apiBase || !cfg.websocketBase) {
+      $("hint").textContent = "Set apiBase and websocketBase in frontend/config.js first.";
       return;
     }
+    const sessionToken = window.prompt("Paste the temporary Kaggle DESKTOP_TOKEN. It will not be saved:");
+    if (!sessionToken) return;
     const button = $("connectBtn");
     button.disabled = true; button.textContent = "Checking session…";
     try {
       const response = await fetch(cfg.apiBase.replace(/\/$/, "") + "/session", {
-        headers: { Authorization: "Bearer " + cfg.sessionToken }
+        headers: { Authorization: "Bearer " + sessionToken }
       });
       if (!response.ok) {
         let detail = "Session unavailable";
@@ -25,7 +27,7 @@ import RFB from "https://cdn.jsdelivr.net/npm/@novnc/novnc@1.5.0/core/rfb.js";
       }
       $("welcome").classList.add("hidden");
       $("viewer").classList.remove("hidden");
-      const ws = cfg.websocketBase.replace(/\/$/, "") + "/?token=" + encodeURIComponent(cfg.sessionToken);
+      const ws = cfg.websocketBase.replace(/\/$/, "") + "/?token=" + encodeURIComponent(sessionToken);
       rfb = new RFB($("screen"), ws);
       rfb.scaleViewport = true;
       rfb.resizeSession = false;
