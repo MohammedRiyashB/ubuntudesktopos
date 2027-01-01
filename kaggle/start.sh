@@ -26,6 +26,17 @@ apt-get install -y -qq --no-install-recommends \
 # Ensure the Python API and WebSocket bridge dependencies exist in a fresh Kaggle session.
 python -m pip install --quiet --disable-pip-version-check -r "$ROOT/backend/requirements.txt"
 
+# Install Cloudflare Tunnel client for the two Kaggle desktop endpoints.
+if ! command -v cloudflared >/dev/null 2>&1; then
+  case "$(uname -m)" in
+    x86_64|amd64) CLOUDFLARED_ASSET="cloudflared-linux-amd64" ;;
+    aarch64|arm64) CLOUDFLARED_ASSET="cloudflared-linux-arm64" ;;
+    *) echo "Unsupported architecture for cloudflared: $(uname -m)"; exit 1 ;;
+  esac
+  curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/$CLOUDFLARED_ASSET" -o /usr/local/bin/cloudflared
+  chmod 755 /usr/local/bin/cloudflared
+fi
+
 # Google Chrome Stable (64-bit Kaggle CPU images are amd64).
 ARCH="$(dpkg --print-architecture)"
 if [[ "$ARCH" == "amd64" ]]; then
