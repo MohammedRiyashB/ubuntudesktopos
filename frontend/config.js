@@ -1,2 +1,2 @@
-// Configure with the current HTTPS/WSS tunnel endpoints from your Kaggle session.
-window.UBUNTU_DESKTOP_CONFIG = { apiBase: "", websocketBase: "", sessionToken: "" };
+// Set only the current tunnel URLs here. Enter the private session token in the browser prompt.
+window.UBUNTU_DESKTOP_CONFIG = { apiBase: "", websocketBase: "" };
