@@ -42,7 +42,7 @@ echo "WEBSOCKET URL:"
 grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/ubuntu-ws-tunnel.log | head -n 1
 ```
 
-Replace `123456` with your own PIN. The script installs Python dependencies, XFCE, Chrome Stable, x11vnc, PulseAudio and cloudflared. Chrome runs under a dedicated unprivileged desktop account, keeps its normal sandbox enabled, opens maximized, and selects hardware acceleration only when a GPU is actually exposed by the Kaggle runtime. On CPU-only sessions it uses stable software rendering.
+Replace `123456` with your own PIN. The script installs Python dependencies, XFCE, Chrome Stable, x11vnc, PulseAudio and cloudflared. Chrome runs under a dedicated unprivileged desktop account, keeps its normal sandbox enabled, opens in fullscreen mode (F11 toggles it), and selects hardware acceleration only when a GPU is actually exposed by the Kaggle runtime. On CPU-only sessions it uses stable software rendering.
 
 The desktop API checks that the VNC port is actually listening before issuing a session. The PIN endpoint rejects invalid PIN lengths and rate-limits repeated incorrect attempts. The resulting signed session token expires after 12 hours.
 
