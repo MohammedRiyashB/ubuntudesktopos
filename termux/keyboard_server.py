@@ -88,7 +88,7 @@ const modifierSyms={CTRL:0xffe3,ALT:0xffe9,SHIFT:0xffe1};
 function send(data){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data))}
 function connect(){
  ws=new WebSocket('ws://'+location.host+'/ws?role=phone');
- ws.onopen=()=>{$('statusText').textContent='PHONE READY';$('phoneDot').classList.add('ok')};
+ ws.onopen=()=>{$('statusText').textContent='PHONE READY';$('phoneDot').classList.add('ok')};\n ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='status'){$('tvStatus').textContent=m.tv_connected?'TV CONNECTED':'Waiting for TV connection';}}catch(_){}};
  ws.onclose=()=>{$('statusText').textContent='RECONNECTING';$('phoneDot').classList.remove('ok');setTimeout(connect,1200)};
  ws.onerror=()=>{$('statusText').textContent='SERVER ERROR'};
 }
