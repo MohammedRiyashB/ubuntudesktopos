@@ -54,7 +54,7 @@
       // failure can therefore be reported on screen instead of disabling
       // the entire frontend module before the button is wired.
       const module = await import(
-        "https://cdn.jsdelivr.net/npm/@novnc/novnc@1.5.0/core/rfb.js"
+        "https://cdn.jsdelivr.net/gh/novnc/noVNC@v1.5.0/core/rfb.js"
       );
       const RFB = module.default;
       if (!RFB) throw new Error("The noVNC viewer module did not load.");
