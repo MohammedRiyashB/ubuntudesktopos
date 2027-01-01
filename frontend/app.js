@@ -5,6 +5,7 @@
   let rfb = null;
   let fitToScreen = true;
   let toastTimer = null;
+  let sessionToken = "";
 
   const setStatus = () => {};
 
@@ -45,7 +46,7 @@
     if (rfb) {
       try { rfb.disconnect(); } catch (_) {}
     }
-    rfb = null;
+    rfb = null;\n    sessionToken = "";
     $("viewer").classList.add("hidden");
     $("welcome").classList.remove("hidden");
     $("screenLoading").classList.remove("hidden");
@@ -72,8 +73,8 @@
       return;
     }
 
-    const token = $("tokenInput").value.trim();
-    if (!token) { setHint("Enter your temporary Kaggle session token."); $("tokenInput").focus(); return; }
+    const pin = $("tokenInput").value.trim();
+    if (!/^\\d{4,8}$/.test(pin)) { setHint("Enter your 4–8 digit desktop PIN."); $("tokenInput").focus(); return; }
 
     const button = $("connectBtn");
     button.disabled = true;
@@ -94,7 +95,7 @@
       }
 
 
-      const { default: RFB } = await import("https://cdn.jsdelivr.net/gh/novnc/noVNC@v1.5.0/core/rfb.js");
+      const session = await response.json();\n      sessionToken = session.session_token;\n      $("tokenInput").value = "";\n\n      const { default: RFB } = await import("https://cdn.jsdelivr.net/gh/novnc/noVNC@v1.5.0/core/rfb.js");
       if (!RFB) throw new Error("Remote viewer module could not load.");
 
       $("welcome").classList.add("hidden");
