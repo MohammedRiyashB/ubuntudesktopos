@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import re
@@ -20,6 +21,7 @@ TV_IP = os.environ.get("SAMSUNG_TV_IP", "10.97.167.198").strip()
 TV_TOKEN_FILE = Path(__file__).with_name("samsung_tv_token")
 TV_SOCKET = None
 TV_CONNECTED = False
+TV_IME_ACTIVE = False
 TV_SEND_LOCK = asyncio.Lock()
 TV_TASK = None
 app = FastAPI(title="UbuntuDesktopOS K120 Phone Keyboard")
@@ -141,7 +143,7 @@ function send(payload){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.string
 function connect(){
  ws=new WebSocket('ws://'+location.host+'/ws?role=phone');
  ws.onopen=()=>{$('statusText').textContent='PHONE READY';$('phoneDot').classList.add('ok')};
- ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='status')$('tvStatus').textContent=m.tv_connected?'TV CONNECTED':'TV WAITING'}catch(_){}};
+ ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='status')$('tvStatus').textContent=m.tv_connected?(m.ime_active?'TV TEXT READY':'TV CONNECTED'):'TV WAITING'}catch(_){}};
  ws.onclose=()=>{$('statusText').textContent='RECONNECTING';$('phoneDot').classList.remove('ok');setTimeout(connect,1300)};
  ws.onerror=()=>{$('statusText').textContent='LOCAL SERVER ERROR'};
 }
@@ -189,7 +191,7 @@ document.querySelectorAll('[data-key]').forEach(button=>{
 });
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('gesturestart',e=>e.preventDefault());
-fetch('/info').then(r=>r.json()).then(data=>{if(data.tv_connected)$('tvStatus').textContent='TV CONNECTED'}).catch(()=>{});
+fetch('/info').then(r=>r.json()).then(data=>{if(data.tv_connected)$('tvStatus').textContent=data.ime_active?'TV TEXT READY':'TV CONNECTED'}).catch(()=>{});
 connect();
 </script>
 </body></html>"""
@@ -237,7 +239,7 @@ async def page():
 
 
 async def notify_phone_status():
-    message = json.dumps({"type": "status", "tv_connected": TV_CONNECTED})
+    message = json.dumps({"type": "status", "tv_connected": TV_CONNECTED, "ime_active": TV_IME_ACTIVE})
     for phone in tuple(PHONE_CLIENTS):
         try:
             await phone.send_text(message)
@@ -246,7 +248,7 @@ async def notify_phone_status():
 
 
 async def samsung_tv_worker():
-    global TV_SOCKET, TV_CONNECTED
+    global TV_SOCKET, TV_CONNECTED, TV_IME_ACTIVE
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
@@ -269,24 +271,39 @@ async def samsung_tv_worker():
             ) as tv:
                 TV_SOCKET = tv
                 TV_CONNECTED = True
+                TV_IME_ACTIVE = False
+                print("[Samsung TV] Remote-control connection established.", flush=True)
                 await notify_phone_status()
                 async for raw in tv:
                     try:
                         event = json.loads(raw).get("event")
                     except Exception:
                         event = None
-                    if event == "ms.channel.unauthorized":
+                    if event == "ms.remote.imeStart":
+                        TV_IME_ACTIVE = True
+                        print("[Samsung TV] Text input is ready.", flush=True)
+                        await notify_phone_status()
+                    elif event == "ms.remote.imeEnd":
+                        TV_IME_ACTIVE = False
+                        await notify_phone_status()
+                    elif event == "ms.channel.unauthorized":
                         TV_CONNECTED = False
+                        TV_IME_ACTIVE = False
                         TV_SOCKET = None
+                        print("[Samsung TV] TV rejected the remote-control session.", flush=True)
                         await notify_phone_status()
                         break
         except asyncio.CancelledError:
             raise
-        except Exception:
-            pass
+        except Exception as exc:
+            message = str(exc)
+            if "token" in locals():
+                message = message.replace(token, "[redacted]")
+            print(f"[Samsung TV] Reconnecting after {type(exc).__name__}: {message[:160]}", flush=True)
         finally:
             TV_SOCKET = None
             TV_CONNECTED = False
+            TV_IME_ACTIVE = False
             await notify_phone_status()
         await asyncio.sleep(3)
 
@@ -337,6 +354,49 @@ KEY_MAP = {
 }
 MOD_MAP = {"SHIFT":"KEY_SHIFT", "CTRL":"KEY_CTRL", "ALT":"KEY_ALT", "ALTGR":"KEY_ALT"}
 
+def key_to_text(key_name: str, modifiers) -> str | None:
+    shifted = "SHIFT" in (modifiers or [])
+    if len(key_name) == 1 and key_name in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+        return key_name if shifted else key_name.lower()
+    digits = {
+        "DIGIT0":"0", "DIGIT1":"1", "DIGIT2":"2", "DIGIT3":"3", "DIGIT4":"4",
+        "DIGIT5":"5", "DIGIT6":"6", "DIGIT7":"7", "DIGIT8":"8", "DIGIT9":"9",
+    }
+    if key_name in digits:
+        value = digits[key_name]
+        return dict(zip("0123456789", ")!@#$%^&*("))[value] if shifted else value
+    symbols = {
+        "SPACE":(" ", " "), "BACKQUOTE":("`", "~"), "MINUS":("-", "_"),
+        "EQUAL":("=", "+"), "BRACKET_LEFT":("[", "{"),
+        "BRACKET_RIGHT":("]", "}"), "BACKSLASH":("\\", "|"),
+        "SEMICOLON":(";", ":"), "QUOTE":("'", '"'),
+        "COMMA":(",", "<"), "PERIOD":(".", ">"), "SLASH":("/", "?"),
+    }
+    pair = symbols.get(key_name)
+    return pair[1 if shifted else 0] if pair else None
+
+
+async def send_samsung_text(value: str) -> bool:
+    if not TV_SOCKET or not TV_CONNECTED or not value:
+        return False
+    encoded = base64.b64encode(value.encode("utf-8")).decode("ascii")
+    async with TV_SEND_LOCK:
+        if not TV_SOCKET or not TV_CONNECTED:
+            return False
+        await TV_SOCKET.send(json.dumps({
+            "method": "ms.remote.control",
+            "params": {
+                "Cmd": encoded,
+                "DataOfCmd": "base64",
+                "TypeOfRemote": "SendInputString",
+            },
+        }))
+        await TV_SOCKET.send(json.dumps({
+            "method": "ms.remote.control",
+            "params": {"TypeOfRemote": "SendInputEnd"},
+        }))
+    return True
+
 
 async def send_samsung_key(key_name: str, modifiers):
     if not TV_SOCKET or not TV_CONNECTED:
@@ -344,6 +404,10 @@ async def send_samsung_key(key_name: str, modifiers):
     key_code = KEY_MAP.get(key_name)
     if not key_code:
         return False
+    if TV_IME_ACTIVE:
+        text_value = key_to_text(key_name, modifiers)
+        if text_value is not None:
+            return await send_samsung_text(text_value)
 
     async def command(cmd, code):
         await TV_SOCKET.send(json.dumps({
@@ -378,14 +442,14 @@ async def send_samsung_key(key_name: str, modifiers):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "tv_connected": TV_CONNECTED, "tv_ip": TV_IP}
+    return {"status": "ok", "tv_connected": TV_CONNECTED, "ime_active": TV_IME_ACTIVE, "tv_ip": TV_IP}
 
 
 @app.get("/info")
 async def info():
     return {
         "ip": local_ip(), "port": 8765, "tv_connected": TV_CONNECTED,
-        "tv_ip": TV_IP, "tv_name": "Samsung UA32T4310BKXXL",
+        "ime_active": TV_IME_ACTIVE, "tv_ip": TV_IP, "tv_name": "Samsung UA32T4310BKXXL",
     }
 
 
