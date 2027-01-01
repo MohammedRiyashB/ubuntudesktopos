@@ -127,17 +127,35 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-for _ in $(seq 1 30); do
+READY=0
+for _ in $(seq 1 45); do
   if curl -fsS http://127.0.0.1:8000/health >/tmp/ubuntu-health.json 2>/dev/null && \
-     (echo >/dev/tcp/127.0.0.1/5900) 2>/dev/null; then
+     grep -q '"desktop":"ready"' /tmp/ubuntu-health.json && \
+     (echo >/dev/tcp/127.0.0.1/6080) 2>/dev/null; then
+    READY=1
     break
   fi
   sleep 1
 done
 
+if [[ "$READY" != "1" ]]; then
+  echo "ERROR: Desktop/API/WebSocket did not become ready."
+  echo "--- health ---"
+  cat /tmp/ubuntu-health.json 2>/dev/null || true
+  echo "--- Xvfb ---"
+  tail -n 30 /tmp/ubuntu-xvfb.log 2>/dev/null || true
+  echo "--- XFCE ---"
+  tail -n 40 /tmp/ubuntu-xfce.log 2>/dev/null || true
+  echo "--- x11vnc ---"
+  tail -n 30 /tmp/ubuntu-x11vnc.log 2>/dev/null || true
+  echo "--- API ---"
+  kill "$WS_PID" "$API_PID" "$VNC_PID" "$XFCE_PID" "$XVFB_PID" 2>/dev/null || true
+  exit 1
+fi
+
 echo
 echo "UBUNTUDESKTOPOS BACKEND READY"
-cat /tmp/ubuntu-health.json 2>/dev/null || true
+cat /tmp/ubuntu-health.json
 echo "PIN: configured (not printed)"
 echo "Desktop: XFCE 1920x1080 | VNC localhost:5900"
 echo "API: http://127.0.0.1:8000 | WebSocket bridge: port 6080"
