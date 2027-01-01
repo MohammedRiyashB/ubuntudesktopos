@@ -51,11 +51,19 @@ async def audio_bridge(ws):
 
     try:
         assert process.stdout is not None
+        pending = bytearray()
         while True:
             chunk = await process.stdout.read(3840)
             if not chunk:
                 break
-            await ws.send(chunk)
+            pending.extend(chunk)
+            # Stereo s16le samples are four-byte frames; preserve frame alignment.
+            usable = len(pending) - (len(pending) % 4)
+            if usable:
+                await ws.send(bytes(pending[:usable]))
+                del pending[:usable]
+        if pending:
+            await ws.send(bytes(pending))
     except websockets.ConnectionClosed:
         pass
     finally:
