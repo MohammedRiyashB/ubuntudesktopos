@@ -48,6 +48,7 @@ chmod 700 "$XDG_RUNTIME_DIR"
 pulseaudio --system --disallow-exit --exit-idle-time=-1 --daemonize=yes \
   --log-target=file:/tmp/ubuntu-pulseaudio.log >/dev/null 2>&1 || true
 export PULSE_SERVER=unix:/run/pulse/native
+export PULSE_COOKIE=/var/run/pulse/.config-cookie
 PULSE_READY=0
 for _ in $(seq 1 15); do
   if pactl info >/dev/null 2>&1; then PULSE_READY=1; break; fi
