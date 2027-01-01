@@ -16,7 +16,7 @@ Ports:
 Create HTTPS tunnel endpoints for ports 8000 and 6080 with a tunnel provider you trust. Configure `frontend/config.js`:
 - `apiBase`: HTTPS URL mapped to port 8000
 - `websocketBase`: WSS URL mapped to port 6080
-- `sessionToken`: token printed by the Kaggle startup script
+- Enter the token printed by Kaggle when the browser prompts you to connect (it is not stored in config.js)
 
 The token is a bearer credential. Anyone who obtains it can control the desktop. Never commit it or share notebook output containing it. Do not expose port 5900 directly.
 
@@ -26,7 +26,7 @@ Create a Render Static Site from this repository:
 - Build command: blank
 - Publish directory: `.`
 
-The frontend is plain HTML/CSS/JS and uses no build step. After updating config.js with the current tunnel URLs and token, redeploy. Kaggle tunnel addresses and tokens change between sessions, so this is a manual prototype workflow.
+The frontend is plain HTML/CSS/JS and uses no build step. After updating config.js with the current tunnel URLs, redeploy. Enter the session token in the browser prompt. Kaggle tunnel addresses and tokens change between sessions, so this is a manual prototype workflow.
 
 ## Troubleshooting
 - Desktop not ready: inspect `/tmp/ubuntu-xvfb.log`, `/tmp/ubuntu-xfce.log`, and `/tmp/ubuntu-x11vnc.log`.
