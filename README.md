@@ -37,9 +37,9 @@ nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8000 >/tmp/ubunt
 nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 >/tmp/ubuntu-ws-tunnel.log 2>&1 &
 sleep 8
 echo "API URL:"
-grep -Eo 'https://[a-zA-Z0-9-]+\\.trycloudflare\\.com' /tmp/ubuntu-api-tunnel.log | head -n 1
+grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/ubuntu-api-tunnel.log | head -n 1
 echo "WEBSOCKET URL:"
-grep -Eo 'https://[a-zA-Z0-9-]+\\.trycloudflare\\.com' /tmp/ubuntu-ws-tunnel.log | head -n 1
+grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/ubuntu-ws-tunnel.log | head -n 1
 ```
 
 Replace `123456` with your own PIN. The script installs Python dependencies, XFCE, Chrome Stable, x11vnc, PulseAudio and cloudflared. The Chrome desktop launcher includes the container-compatible root launch flag.
