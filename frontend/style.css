@@ -39,3 +39,22 @@ h1 span{color:var(--lime)}
 .hidden{display:none!important}
 :focus-visible{outline:2px solid var(--lime);outline-offset:3px}
 #appShell:fullscreen{width:100vw;height:100vh}
+
+
+/* Floating TV-friendly on-screen keyboard */
+.keyboard-panel{position:absolute;z-index:30;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(760px,calc(100% - 28px));padding:14px;border:1px solid #ffffff26;border-radius:20px;background:linear-gradient(145deg,#17221bf5,#080d0bf7);box-shadow:0 22px 75px #000c;backdrop-filter:blur(24px)}
+.keyboard-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 2px 12px}
+.keyboard-head>div{display:grid;gap:3px}
+.keyboard-eyebrow{color:#a8d66a;font-size:8px;font-weight:900;letter-spacing:.18em}
+.keyboard-head strong{font-size:13px;letter-spacing:.01em}
+.keyboard-close{width:32px;height:32px;border:1px solid #ffffff20;border-radius:10px;background:#ffffff0c;color:#fff;font-size:22px;line-height:1}
+.keyboard-keys{display:grid;gap:7px}
+.keyboard-row{display:flex;justify-content:center;gap:6px}
+.keyboard-row button{flex:1;min-width:0;height:clamp(37px,6vh,49px);border:1px solid #ffffff20;border-radius:9px;background:linear-gradient(180deg,#29362c,#172019);color:#f4f7f0;font-size:clamp(12px,1.8vw,17px);font-weight:650;box-shadow:0 2px 0 #050805;touch-action:manipulation}
+.keyboard-row button:focus-visible,.keyboard-row button.active{outline:2px solid var(--lime);outline-offset:1px;background:#3a512c}
+.keyboard-row-inset{padding:0 4%}
+.keyboard-row .keyboard-special{flex:1.35;background:#34442d;color:#c5f47d}
+.keyboard-row .keyboard-space{flex:5;font-size:11px;color:#c6d0c3}
+.keyboard-row .keyboard-enter{flex:1.4;background:#9bd94e;color:#10170b;font-size:22px}
+.keyboard-number-row button{background:#243329}
+@media(max-width:560px){.keyboard-panel{padding:10px;border-radius:15px;bottom:max(10px,env(safe-area-inset-bottom))}.keyboard-row{gap:4px}.keyboard-row button{height:38px;border-radius:7px}.keyboard-head{padding-bottom:9px}}
