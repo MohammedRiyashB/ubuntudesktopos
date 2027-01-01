@@ -11,6 +11,8 @@
   let soundEnabled = false;
   let phoneSocket = null;
   let phoneRetryTimer = null;
+  let phoneConnectTimeout = null;
+  let phoneHostIndex = 0;
   let toastTimer = null;
 
   const showToast = message => {
@@ -111,27 +113,42 @@
     else await startSound();
   };
 
+  const phoneKeyboardHosts = (() => {
+    const configured = Array.isArray(cfg.phoneKeyboardHosts) ? cfg.phoneKeyboardHosts : [];
+    const first = cfg.phoneKeyboardHost ? [cfg.phoneKeyboardHost] : [];
+    const defaults = ["192.168.43.1", "192.168.232.1", "192.168.137.1", "192.168.1.1"];
+    return first.concat(configured, defaults).map(value => String(value).trim())
+      .filter((value, index, all) => value && all.indexOf(value) === index);
+  })();
+
   const connectPhoneKeyboard = () => {
     if (phoneSocket && (phoneSocket.readyState === WebSocket.OPEN || phoneSocket.readyState === WebSocket.CONNECTING)) return;
-    const host = String(cfg.phoneKeyboardHost || "192.168.43.1").trim();
-    if (!host) return;
+    if (!phoneKeyboardHosts.length) return;
     if (phoneRetryTimer) { clearTimeout(phoneRetryTimer); phoneRetryTimer = null; }
-    try { if (phoneSocket) phoneSocket.close(); } catch (_) {}
+    if (phoneConnectTimeout) { clearTimeout(phoneConnectTimeout); phoneConnectTimeout = null; }
+
+    const host = phoneKeyboardHosts[phoneHostIndex % phoneKeyboardHosts.length];
+    let connected = false;
     try {
       const candidate = new WebSocket("ws://" + host + ":8765/ws?role=tv");
       phoneSocket = candidate;
-      let connected = false;
+      phoneConnectTimeout = setTimeout(() => {
+        if (!connected && candidate.readyState === WebSocket.CONNECTING) candidate.close();
+      }, 1500);
       candidate.onopen = () => {
         connected = true;
-        showToast("Phone keyboard linked");
+        if (phoneConnectTimeout) { clearTimeout(phoneConnectTimeout); phoneConnectTimeout = null; }
+        phoneHostIndex = phoneKeyboardHosts.indexOf(host);
+        console.info("Local Termux keyboard connected:", host);
       };
       candidate.onerror = () => {
-        console.info("Phone keyboard is not reachable at", host);
+        // The next local gateway candidate is tried by onclose.
       };
       candidate.onclose = () => {
+        if (phoneConnectTimeout) { clearTimeout(phoneConnectTimeout); phoneConnectTimeout = null; }
         if (phoneSocket === candidate) phoneSocket = null;
-        phoneRetryTimer = setTimeout(connectPhoneKeyboard, 2500);
-        if (connected) showToast("Phone keyboard disconnected; retrying");
+        if (!connected) phoneHostIndex = (phoneHostIndex + 1) % phoneKeyboardHosts.length;
+        phoneRetryTimer = setTimeout(connectPhoneKeyboard, 250);
       };
       candidate.onmessage = event => {
         if (typeof event.data !== "string") return;
@@ -143,15 +160,12 @@
           const field = $("pinInput");
           if (name === "BACKSPACE") {
             field.value = field.value.slice(0, -1);
-          } else if (/^DIGIT[0-9]$/.test(name)) {
-            if (field.value.length < 6) field.value += name.slice(-1);
-          } else if (/^KP[0-9]$/.test(name)) {
+          } else if (/^DIGIT[0-9]$/.test(name) || /^KP[0-9]$/.test(name)) {
             if (field.value.length < 6) field.value += name.slice(-1);
           } else if (name === "ENTER" || name === "KP_ENTER") {
             if (field.value.length === 6) $("connectBtn").click();
           }
-          if (field.value.length === 6) setHint("Six digits entered. Select CONNECT.");
-          else setHint("PIN: " + field.value.length + " / 6");
+          setHint(field.value.length === 6 ? "Six digits entered. Select CONNECT." : "PIN: " + field.value.length + " / 6");
           return;
         }
         const keysyms = {
@@ -192,15 +206,16 @@
           for (const mod of held.reverse()) sendKey(mod, false);
         }
       };
-    } catch (error) {
-      console.info("Phone keyboard connection could not start:", error);
-      phoneRetryTimer = setTimeout(connectPhoneKeyboard, 2500);
+    } catch (_) {
+      phoneHostIndex = (phoneHostIndex + 1) % phoneKeyboardHosts.length;
+      phoneRetryTimer = setTimeout(connectPhoneKeyboard, 250);
     }
   };
 
   const disconnect = async () => {
     await stopSound();
     if (phoneRetryTimer) { clearTimeout(phoneRetryTimer); phoneRetryTimer = null; }
+    if (phoneConnectTimeout) { clearTimeout(phoneConnectTimeout); phoneConnectTimeout = null; }
     if (rfb) { try { rfb.disconnect(); } catch (_) {} }
     rfb = null;
     sessionToken = "";
@@ -253,6 +268,11 @@
 
       const wsUrl = cfg.websocketBase.replace(/\/$/, "") + "/?token=" + encodeURIComponent(sessionToken);
       rfb = new RFB($("screen"), wsUrl);
+      // Explicitly keep all pointer input enabled for the TV's USB mouse.
+      rfb.viewOnly = false;
+      rfb.focusOnClick = true;
+      rfb.clipViewport = false;
+      rfb.dragViewport = false;
       rfb.scaleViewport = true;
       rfb.resizeSession = false;
       rfb.showDotCursor = false;
