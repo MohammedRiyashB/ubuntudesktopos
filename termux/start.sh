@@ -13,7 +13,7 @@ fi
 
 python -m venv "$HOME/.venvs/ubuntukeyboard"
 "$HOME/.venvs/ubuntukeyboard/bin/python" -m pip install --upgrade pip
-"$HOME/.venvs/ubuntukeyboard/bin/python" -m pip install --extra-index-url https://termux-user-repository.github.io/pypi/ fastapi uvicorn websockets
+"$HOME/.venvs/ubuntukeyboard/bin/python" -m pip install --extra-index-url https://termux-user-repository.github.io/pypi/ "pydantic==2.12.5" "fastapi>=0.115,<1" "uvicorn>=0.30,<1" "websockets>=12,<16"
 
 cd "$REPO"
 echo
