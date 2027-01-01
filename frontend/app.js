@@ -223,7 +223,6 @@
     const pin = $("pinInput").value.trim();
     if (!/^\d{6}$/.test(pin)) {
       setHint("Enter exactly six digits.");
-      $("pinInput").focus();
       return;
     }
     // Fullscreen is requested while the PIN form still has the user's activation.
