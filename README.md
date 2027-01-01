@@ -1,27 +1,29 @@
 # UbuntuDesktopOS
 
-A fullscreen Linux desktop streamed to a TV, with a local phone keyboard.
+Kaggle runs the Linux desktop. Render serves the TV page. Termux runs only the local phone keyboard server.
 
 ## Architecture
 
-- **Kaggle CPU session:** runs Ubuntu-based XFCE, Google Chrome Stable, x11vnc, the PIN API, and the authenticated WebSocket/audio bridge.
-- **Render Static Site:** serves the TV frontend at https://ubuntudesktopos.onrender.com.
-- **Phone + Termux:** runs a local keyboard server on the phone hotspot and opens a full-size K120-style touchscreen keyboard in Chrome.
-- **TV:** opens the Render frontend, enters the six-digit PIN, displays only the remote Linux desktop, and uses a USB mouse for left-click, right-click, and scroll through noVNC.
+- **Kaggle CPU:** Ubuntu-based XFCE at 1920×1080, Chrome Stable, x11vnc, the six-digit PIN API, PulseAudio virtual output and the VNC/audio WebSocket bridge.
+- **Render:** static TV frontend at https://ubuntudesktopos.onrender.com.
+- **Termux on phone:** local keyboard UI/server on port 8765, reachable only on the phone hotspot LAN. It does not host the Linux desktop and does not use the Kaggle tunnel or desktop PIN.
+- **TV:** connects to phone hotspot, opens the TV frontend, enters the six-digit desktop PIN, then displays the remote Linux desktop. The TV USB mouse is passed directly through noVNC.
 
-The phone keyboard connects locally over the hotspot. It is not a Linux desktop and does not host the desktop runtime.
+## Start the Kaggle desktop
 
-## Start the desktop in Kaggle
-
-Set your own six-digit PIN in the Kaggle cell. Do not commit the PIN to GitHub.
+Set the PIN yourself in the Kaggle cell. Use six digits and keep it private:
 
 ```bash
 DESKTOP_PIN="123456" bash kaggle/start.sh
 ```
 
-Replace 123456 with your own six digits. The script rejects missing or invalid PINs. It starts the 1920×1080 XFCE desktop, Chrome Stable on amd64, and a virtual PulseAudio output for desktop audio.
+Replace `123456` with your own six-digit PIN. The script installs Python dependencies, XFCE, Chrome Stable, x11vnc, PulseAudio and cloudflared. The Chrome desktop launcher includes the container-compatible root launch flag.
 
-Start one Cloudflare Quick Tunnel for each Kaggle port (in separate notebook cells):
+The desktop API checks that the VNC port is actually listening before issuing a session. The PIN endpoint rejects invalid PIN lengths and rate-limits repeated incorrect attempts. The resulting signed session token expires after 12 hours.
+
+### Expose only the desktop API and desktop stream
+
+Run the two tunnel commands in separate Kaggle cells and leave both running:
 
 ```bash
 cloudflared tunnel --url http://127.0.0.1:8000
@@ -31,37 +33,34 @@ cloudflared tunnel --url http://127.0.0.1:8000
 cloudflared tunnel --url http://127.0.0.1:6080
 ```
 
-Use the first tunnel's HTTPS URL as `apiBase` and the second tunnel's WSS URL as `websocketBase` in `frontend/config.js`.
+Set the API tunnel HTTPS URL as `apiBase` and the stream tunnel WSS URL as `websocketBase` in `frontend/config.js`. These Quick Tunnel URLs change when a Kaggle runtime restarts. **Neither tunnel is used for the phone keyboard.**
 
-When Quick Tunnel URLs change, update `frontend/config.js` with the new API HTTPS URL and WebSocket WSS URL. The phone hotspot address is normally `192.168.43.1`; update `phoneKeyboardHost` in the same config file only when the IP printed by Termux is different. Render automatically deploys frontend commits from `main`.
+## Start the local phone keyboard
 
-## Start the phone keyboard
-
-1. Enable the phone hotspot and connect the TV to it.
-2. Open Termux and run:
+1. Turn on the phone hotspot and connect the TV to it.
+2. In Termux, run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/MohammedRiyashB/ubuntudesktopos/main/termux/start.sh | bash
 ```
 
-The script installs the Termux dependencies, starts the local server on port **8765**, and opens the keyboard page in Chrome. Rotate the phone to landscape. Tap a key once to enter fullscreen. The keyboard has QWERTY, function keys, navigation, modifiers, arrow keys, and a numeric keypad; it includes key-click sound and haptic feedback.
+The command installs the Termux Python packages, starts the local keyboard server on port **8765**, and opens the K120-style keyboard page in Chrome. Turn the phone sideways and press a key to enter keyboard fullscreen.
 
-Keep Termux running while using the keyboard. The TV frontend connects to the phone keyboard as soon as the TV page opens. Use the K120-style digit keys to enter the six-digit PIN before the desktop connects; after connection, the same keys control Linux.
+The TV frontend automatically tries the usual Android hotspot gateway addresses and connects to the first Termux keyboard server it finds. Keyboard text and key events travel directly over the hotspot LAN to the TV; no PIN, Cloudflare tunnel or Render backend is used for keyboard input.
 
-## TV controls
+## Use the TV
 
-1. Open https://ubuntudesktopos.onrender.com on the TV.
-2. Enter the same six-digit PIN configured in Kaggle.
-3. The remote desktop opens fullscreen.
-4. The three-dot menu contains only **Fullscreen** and **Enable Sound**.
+1. Open https://ubuntudesktopos.onrender.com in the TV browser.
+2. Use the phone keyboard to enter the six-digit PIN and press Enter, or use the TV USB mouse to select CONNECT.
+3. The Linux desktop opens in the viewer.
+4. The three-dot menu has only **Fullscreen** and **Enable Sound**.
 
-The USB mouse is handled directly by noVNC. Its pointer events carry left-click, right-click, and wheel scrolling to the Linux desktop; the frontend does not replace the mouse with a simulated pointer.
+The TV's PIN input is read-only so its pop-up keyboard is not opened. The USB mouse remains native noVNC input: left-click, right-click and wheel scrolling are handled by noVNC rather than a simulated pointer. Remote input is explicitly enabled (`viewOnly=false`), and viewport dragging is disabled so mouse drags remain desktop actions.
 
-## Security and limitations
+## Runtime notes
 
-- Use a private six-digit PIN. Failed PIN attempts are rate-limited.
-- Session tokens are signed by a per-session secret and expire after 12 hours.
-- Keep the Kaggle notebook and its tunnels running. Kaggle sessions and Quick Tunnel URLs are temporary.
-- The TV and phone must share the phone hotspot for the local keyboard relay.
-- Browsers may ask permission before a secure webpage can open a local WebSocket. Allow local-network access when prompted.
-- CPU-only remote desktop performance depends on the Kaggle session and network path; this is not a native TV operating system or a console-grade gaming VM.
+- The Kaggle session and both desktop tunnels must remain active while using the remote desktop.
+- The phone and TV must remain connected to the same phone hotspot for local keyboard input.
+- The local keyboard IP candidates are `192.168.43.1`, `192.168.232.1`, `192.168.137.1` and `192.168.1.1`. Change `phoneKeyboardHosts` only if the phone uses a different hotspot gateway.
+- If `Enable Sound` cannot capture audio, check the PulseAudio startup log at `/tmp/ubuntu-pulseaudio.log` in Kaggle.
+- CPU-only remote desktop performance depends on the Kaggle session and network path. Instant/zero-latency streaming cannot be guaranteed.
