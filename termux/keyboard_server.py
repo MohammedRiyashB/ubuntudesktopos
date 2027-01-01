@@ -2,6 +2,8 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 import uvicorn
 
+TV_CLIENTS = set()
+
 app = FastAPI()
 PAGE = r"""<!doctype html>
 <html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -30,7 +32,7 @@ button:active{background:#a8e63e;color:#10170b}.wide{grid-column:span 2}.space{g
 </div><p class="note">Use the text field for normal typing. Special keys are sent to the remote desktop.</p>
 </main><script>
 const state=document.getElementById('state'),input=document.getElementById('typing');
-let ws;function connect(){ws=new WebSocket('ws://'+location.host+'/ws');ws.onopen=()=>state.textContent='Connected';ws.onclose=()=>{state.textContent='Reconnecting…';setTimeout(connect,1200)};ws.onerror=()=>state.textContent='Connection error'}
+let ws;function connect(){ws=new WebSocket('ws://'+location.host+'/ws?role=phone');ws.onopen=()=>state.textContent='Connected';ws.onclose=()=>{state.textContent='Reconnecting…';setTimeout(connect,1200)};ws.onerror=()=>state.textContent='Connection error'}
 function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
 input.addEventListener('input',()=>{if(input.value){send({type:'text',text:input.value});input.value=''}});
 document.querySelectorAll('[data-key]').forEach(b=>b.addEventListener('click',()=>send({type:'key',key:b.dataset.key})));
