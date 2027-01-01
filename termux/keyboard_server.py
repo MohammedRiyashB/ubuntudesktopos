@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse
 import uvicorn
 
 TV_CLIENTS: set[WebSocket] = set()
+PHONE_CLIENTS: set[WebSocket] = set()
 app = FastAPI(title="UbuntuDesktopOS Phone Keyboard")
 
 PAGE = r"""<!doctype html>
@@ -172,6 +173,11 @@ async def keyboard(ws: WebSocket):
     await ws.accept()
     if role == "tv":
         TV_CLIENTS.add(ws)
+        for phone in tuple(PHONE_CLIENTS):
+            try:
+                await phone.send_text('{"type":"status","tv_connected":true}')
+            except Exception:
+                pass
         try:
             while True:
                 await ws.receive_text()
@@ -179,8 +185,14 @@ async def keyboard(ws: WebSocket):
             pass
         finally:
             TV_CLIENTS.discard(ws)
+            for phone in tuple(PHONE_CLIENTS):
+                try:
+                    await phone.send_text('{"type":"status","tv_connected":false}')
+                except Exception:
+                    pass
         return
 
+    PHONE_CLIENTS.add(ws)
     try:
         while True:
             raw = await ws.receive_text()
@@ -194,6 +206,8 @@ async def keyboard(ws: WebSocket):
                 TV_CLIENTS.discard(client)
     except WebSocketDisconnect:
         pass
+    finally:
+        PHONE_CLIENTS.discard(ws)
 
 
 if __name__ == "__main__":
