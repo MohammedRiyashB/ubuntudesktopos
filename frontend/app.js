@@ -175,7 +175,9 @@
 
       rfb.addEventListener("connect", () => {
         $("screenLoading").classList.add("hidden");
-        $("screen").focus();
+        // noVNC exposes focus() to grab keyboard input for the remote X11 session.
+        // A normal DOM focus on the wrapper alone is not enough on every TV browser.
+        try { rfb.focus(); } catch (_) { $("screen").focus(); }
         showToast("Desktop connected");
       });
       rfb.addEventListener("disconnect", event => {
@@ -226,7 +228,16 @@
     if (event.key === "Escape") closeMenu();
   });
   $("screen").addEventListener("contextmenu", event => event.preventDefault());
+  $("screen").addEventListener("pointerdown", () => {
+    if (rfb) { try { rfb.focus(); } catch (_) {} }
+  });
+  window.addEventListener("focus", () => {
+    if (rfb) { try { rfb.focus(); } catch (_) {} }
+  });
   document.addEventListener("fullscreenchange", () => {
-    if (rfb) rfb.scaleViewport = true;
+    if (rfb) {
+      rfb.scaleViewport = true;
+      try { rfb.focus(); } catch (_) {}
+    }
   });
 })();
