@@ -173,9 +173,6 @@
       toggleFullscreen();
     }
   });
-  document.addEventListener("fullscreenchange", () => {
-    $("fullscreenBtn").setAttribute("aria-label", document.fullscreenElement ? "Exit fullscreen" : "Enter fullscreen");
-  });
 
   // Let the browser deliver the full mouse button and wheel stream to noVNC.
   // Suppress only the browser's own context menu over the remote desktop.

@@ -9,7 +9,7 @@
 <script src="config.js"></script>
 </head>
 <body>
-<main id="stage">
+<main id="stage" class="app-shell">
   <section id="viewer" class="viewer hidden" aria-label="Ubuntu remote desktop">
     <div id="screen" tabindex="0" aria-label="Remote Ubuntu desktop">
       <div id="screenLoading" class="screen-loading"><span class="loader"></span><span>Connecting to Ubuntu…</span></div>
@@ -53,6 +53,7 @@
       <button id="helpDoneBtn" type="button">GOT IT</button>
     </section>
   </div>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 </main>
 <script type="module" src="app.js?v=cloudchrome-20270101"></script>
 </body>
