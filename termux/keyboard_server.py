@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import socket
 import ssl
@@ -15,7 +16,7 @@ from fastapi.responses import HTMLResponse
 import uvicorn
 
 PHONE_CLIENTS: set[WebSocket] = set()
-TV_IP = "10.97.167.198"
+TV_IP = os.environ.get("SAMSUNG_TV_IP", "10.97.167.198").strip()
 TV_TOKEN_FILE = Path(__file__).with_name("samsung_tv_token")
 TV_SOCKET = None
 TV_CONNECTED = False
@@ -188,7 +189,7 @@ document.querySelectorAll('[data-key]').forEach(button=>{
 });
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('gesturestart',e=>e.preventDefault());
-fetch('/info').then(r=>r.json()).then(data=>{if(data.tv_connected)$('tvStatus').textContent='TV CONNECTED';$('ipAddress').textContent='• '+data.ip}).catch(()=>{});
+fetch('/info').then(r=>r.json()).then(data=>{if(data.tv_connected)$('tvStatus').textContent='TV CONNECTED'}).catch(()=>{});
 connect();
 </script>
 </body></html>"""
@@ -373,6 +374,11 @@ async def send_samsung_key(key_name: str, modifiers):
                 except Exception:
                     pass
     return True
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "tv_connected": TV_CONNECTED, "tv_ip": TV_IP}
 
 
 @app.get("/info")
