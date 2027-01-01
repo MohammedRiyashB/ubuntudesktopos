@@ -163,7 +163,6 @@ function tapKey(name){
  }
 }
 document.querySelectorAll('[data-mod]').forEach(button=>{
- button.addEventListener('pointerdown',event=>event.preventDefault());
  button.addEventListener('click',()=>{
   enterFullscreen();
   const name=button.dataset.mod;
