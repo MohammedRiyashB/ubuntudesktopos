@@ -21,10 +21,17 @@ DESKTOP_PIN="123456" bash kaggle/start.sh
 
 Replace 123456 with your own six digits. The script rejects missing or invalid PINs. It starts the 1920×1080 XFCE desktop, Chrome Stable on amd64, and a virtual PulseAudio output for desktop audio.
 
-Expose these two Kaggle ports through HTTPS/WSS tunnels:
+Start one Cloudflare Quick Tunnel for each Kaggle port (in separate notebook cells):
 
-- API: port **8000**
-- Desktop and audio WebSocket: port **6080**
+```bash
+cloudflared tunnel --url http://127.0.0.1:8000
+```
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:6080
+```
+
+Use the first tunnel's HTTPS URL as `apiBase` and the second tunnel's WSS URL as `websocketBase` in `frontend/config.js`.
 
 When Quick Tunnel URLs change, update `frontend/config.js` with the new API HTTPS URL and WebSocket WSS URL. The phone hotspot address is normally `192.168.43.1`; update `phoneKeyboardHost` in the same config file only when the IP printed by Termux is different. Render automatically deploys frontend commits from `main`.
 
