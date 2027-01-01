@@ -140,7 +140,25 @@
         };
         const sendKey = (sym, down) => rfb.sendKey(sym, "Unidentified", down);
         const tap = sym => { sendKey(sym, true); sendKey(sym, false); };
-        if (message.type === "key") {
+        const resolveKey = raw => {
+          const name = String(raw || "").toUpperCase();
+          if (keysyms[name]) return keysyms[name];
+          if (/^[A-Z]$/.test(name)) return name.toLowerCase().charCodeAt(0);
+          if (/^DIGIT[0-9]$/.test(name)) return name.slice(-1).charCodeAt(0);
+          return 0;
+        };
+        if (message.type === "tap") {
+          const sym = resolveKey(message.key);
+          if (!sym) return;
+          const held = [];
+          const modifiers = {CTRL:0xffe3,SHIFT:0xffe1,ALT:0xffe9,ALTGR:0xffea};
+          for (const name of (Array.isArray(message.modifiers) ? message.modifiers : [])) {
+            const mod = modifiers[String(name).toUpperCase()];
+            if (mod) { sendKey(mod, true); held.push(mod); }
+          }
+          tap(sym);
+          for (const mod of held.reverse()) sendKey(mod, false);
+        } else if (message.type === "key") {
           const name = String(message.key || "").toUpperCase();
           let sym = keysyms[name];
           if (!sym && /^[A-Z]$/.test(name)) sym = name.toLowerCase().charCodeAt(0);
