@@ -51,7 +51,7 @@
     if (!rfb) { showToast("Connect the Linux desktop first."); return; }
     const host = window.prompt("Enter the phone hotspot IP shown on your Termux keyboard page (example: 192.168.43.1). Chrome may ask to allow local-network access.");
     if (!host) return;
-    const address = host.trim().replace(/^https?:\\/\\//, "").replace(/\\/$/, "");
+    const address = host.trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
     if (!/^[a-zA-Z0-9.:-]+$/.test(address)) { showToast("Invalid phone hotspot IP address."); return; }
     try { if (phoneSocket) phoneSocket.close(); } catch (_) {}
     try {
