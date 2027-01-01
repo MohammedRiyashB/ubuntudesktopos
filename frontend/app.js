@@ -111,8 +111,6 @@
 
   const disconnect = async () => {
     await stopSound();
-    if (phoneRetryTimer) { clearTimeout(phoneRetryTimer); phoneRetryTimer = null; }
-    if (phoneConnectTimeout) { clearTimeout(phoneConnectTimeout); phoneConnectTimeout = null; }
     if (rfb) { try { rfb.disconnect(); } catch (_) {} }
     rfb = null;
     sessionToken = "";
