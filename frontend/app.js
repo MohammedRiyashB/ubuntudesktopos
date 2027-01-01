@@ -267,6 +267,7 @@
       if (!response.ok) throw new Error(data.detail || "Desktop connection failed.");
       sessionToken = data.session_token;
       if (!sessionToken) throw new Error("Backend did not return a session.");
+      $("pinInput").value = "";
       const { default: RFB } = await import("https://cdn.jsdelivr.net/gh/novnc/noVNC@v1.5.0/core/rfb.js");
       if (!RFB) throw new Error("Remote desktop viewer failed to load.");
 
@@ -305,6 +306,7 @@
         $("welcome").classList.remove("hidden");
         $("connectBtn").disabled = false;
         $("connectBtn").innerHTML = "<span>CONNECT</span><b>→</b>";
+        $("pinInput").value = "";
       });
       rfb.addEventListener("securityfailure", event => {
         const reason = event.detail && event.detail.reason;
