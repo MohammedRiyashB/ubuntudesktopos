@@ -26,6 +26,11 @@ for i in $(seq 1 300); do
   grep -q "UBUNTUDESKTOPOS BACKEND READY" /tmp/ubuntu-start.log && break
   sleep 1
 done
+if ! grep -q "UBUNTUDESKTOPOS BACKEND READY" /tmp/ubuntu-start.log; then
+  echo "Desktop startup failed:"
+  tail -n 80 /tmp/ubuntu-start.log
+  exit 1
+fi
 tail -n 14 /tmp/ubuntu-start.log
 
 nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8000 >/tmp/ubuntu-api-tunnel.log 2>&1 &
