@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "\${API_BASE_URL:?Missing Render environment variable API_BASE_URL}"
-: "\${WEBSOCKET_BASE_URL:?Missing Render environment variable WEBSOCKET_BASE_URL}"
+: "${API_BASE_URL:?Missing Render environment variable API_BASE_URL}"
+: "${WEBSOCKET_BASE_URL:?Missing Render environment variable WEBSOCKET_BASE_URL}"
 
 python3 - <<'PY'
 import json
@@ -21,6 +21,7 @@ config = {
     "apiBase": api,
     "websocketBase": ws,
     "phoneKeyboardHosts": [
+        "10.97.167.58",
         "192.168.43.1",
         "192.168.232.1",
         "192.168.137.1",
