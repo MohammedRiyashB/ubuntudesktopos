@@ -45,13 +45,15 @@ fi
 
 # Google Chrome Stable (64-bit Kaggle CPU images are amd64).
 ARCH="$(dpkg --print-architecture)"
-if [[ "$ARCH" == "amd64" ]]; then
+if [[ "$ARCH" == "amd64" && ! -x /usr/bin/google-chrome-stable ]]; then
   wget -q -O /tmp/google-chrome-stable.deb \
     https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
   apt-get install -y -qq /tmp/google-chrome-stable.deb
   rm -f /tmp/google-chrome-stable.deb
-else
+elif [[ "$ARCH" != "amd64" ]]; then
   echo "NOTICE: Google Chrome Stable requires amd64; this runtime is $ARCH."
+else
+  echo "Google Chrome Stable is already installed; skipping package download."
 fi
 
 DESKTOP_HOME="${HOME:-/root}"
