@@ -153,7 +153,7 @@ def local_ip() -> str:
                 continue
             preferred = any(tag in iface for tag in ("wlan", "ap", "softap", "tether", "wifi"))
             private = address.startswith(("192.168.", "10.")) or bool(
-                re.match(r"^172\\.(1[6-9]|2[0-9]|3[01])\\.", address)
+                re.match(r"^172[.](1[6-9]|2[0-9]|3[01])[.]", address)
             )
             candidates.append((preferred and private, preferred, private, address))
         if candidates:
