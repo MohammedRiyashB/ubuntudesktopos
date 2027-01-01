@@ -38,7 +38,7 @@ else
 fi
 
 DESKTOP_HOME="${HOME:-/root}"
-mkdir -p "$DESKTOP_HOME/Downloads" "$DESKTOP_HOME/Documents" "$DESKTOP_HOME/Pictures"
+mkdir -p "$DESKTOP_HOME/Downloads" "$DESKTOP_HOME/Documents" "$DESKTOP_HOME/Pictures" "$DESKTOP_HOME/Desktop" "$DESKTOP_HOME/.local/share/applications"
 export DISPLAY=:1
 export XDG_RUNTIME_DIR=/tmp/runtime-ubuntu-desktop
 mkdir -p "$XDG_RUNTIME_DIR"
@@ -80,7 +80,25 @@ sleep 7
 xfconf-query -c xsettings -p /Net/ThemeName -s Adwaita-dark 2>/dev/null || true
 xfconf-query -c xsettings -p /Net/IconThemeName -s Adwaita 2>/dev/null || true
 xfconf-query -c xfwm4 -p /general/theme -s Default 2>/dev/null || true
-xdg-settings set default-web-browser google-chrome.desktop 2>/dev/null || true
+
+# Chrome runs inside the Kaggle root container, so its desktop launcher must pass --no-sandbox.
+if [[ -x /usr/bin/google-chrome-stable ]]; then
+  cat > "$DESKTOP_HOME/.local/share/applications/google-chrome.desktop" <<'DESKTOP'
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Google Chrome
+Comment=Browse the web
+Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check %U
+Icon=google-chrome
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=true
+DESKTOP
+  cp "$DESKTOP_HOME/.local/share/applications/google-chrome.desktop" "$DESKTOP_HOME/Desktop/Google Chrome.desktop"
+  chmod +x "$DESKTOP_HOME/Desktop/Google Chrome.desktop"
+  xdg-settings set default-web-browser google-chrome.desktop 2>/dev/null || true
+fi
 
 # x11vnc forwards the actual USB mouse buttons and wheel events through VNC.
 x11vnc -display :1 -forever -shared -localhost -nopw -rfbport 5900 \
