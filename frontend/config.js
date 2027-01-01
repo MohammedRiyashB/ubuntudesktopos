@@ -1,8 +1,8 @@
-// Desktop backend URLs are temporary Kaggle Quick Tunnel addresses.
-// Keep the phone keyboard entirely local: no cloud relay, PIN or tunnel.
+// Generated during Render builds by build.sh from API_BASE_URL and WEBSOCKET_BASE_URL.
+// Phone keyboard remains local to the phone hotspot LAN.
 window.UBUNTU_DESKTOP_CONFIG = {
-  apiBase: "https://pig-financing-following-pittsburgh.trycloudflare.com",
-  websocketBase: "wss://consumption-aqua-outcomes-active.trycloudflare.com",
+  apiBase: "",
+  websocketBase: "",
   phoneKeyboardHosts: [
     "192.168.43.1",
     "192.168.232.1",
