@@ -112,7 +112,7 @@
   };
 
   const connectPhoneKeyboard = () => {
-    if (!rfb) return;
+    if (phoneSocket && (phoneSocket.readyState === WebSocket.OPEN || phoneSocket.readyState === WebSocket.CONNECTING)) return;
     const host = String(cfg.phoneKeyboardHost || "192.168.43.1").trim();
     if (!host) return;
     if (phoneRetryTimer) { clearTimeout(phoneRetryTimer); phoneRetryTimer = null; }
@@ -130,13 +130,30 @@
       };
       candidate.onclose = () => {
         if (phoneSocket === candidate) phoneSocket = null;
-        if (rfb) phoneRetryTimer = setTimeout(connectPhoneKeyboard, 2500);
+        phoneRetryTimer = setTimeout(connectPhoneKeyboard, 2500);
         if (connected) showToast("Phone keyboard disconnected; retrying");
       };
       candidate.onmessage = event => {
-        if (!rfb || typeof event.data !== "string") return;
+        if (typeof event.data !== "string") return;
         let message;
         try { message = JSON.parse(event.data); } catch (_) { return; }
+        if (!rfb) {
+          if (message.type !== "tap") return;
+          const name = String(message.key || "").toUpperCase();
+          const field = $("pinInput");
+          if (name === "BACKSPACE") {
+            field.value = field.value.slice(0, -1);
+          } else if (/^DIGIT[0-9]$/.test(name)) {
+            if (field.value.length < 6) field.value += name.slice(-1);
+          } else if (/^KP[0-9]$/.test(name)) {
+            if (field.value.length < 6) field.value += name.slice(-1);
+          } else if (name === "ENTER" || name === "KP_ENTER") {
+            if (field.value.length === 6) $("connectBtn").click();
+          }
+          if (field.value.length === 6) setHint("Six digits entered. Select CONNECT.");
+          else setHint("PIN: " + field.value.length + " / 6");
+          return;
+        }
         const keysyms = {
           ESC:0xff1b,TAB:0xff09,ENTER:0xff0d,SPACE:0x20,BACKSPACE:0xff08,DELETE:0xffff,
           INSERT:0xff63,HOME:0xff50,END:0xff57,PAGEUP:0xff55,PAGEDOWN:0xff56,
@@ -184,7 +201,6 @@
   const disconnect = async () => {
     await stopSound();
     if (phoneRetryTimer) { clearTimeout(phoneRetryTimer); phoneRetryTimer = null; }
-    if (phoneSocket) { try { phoneSocket.close(); } catch (_) {} phoneSocket = null; }
     if (rfb) { try { rfb.disconnect(); } catch (_) {} }
     rfb = null;
     sessionToken = "";
@@ -252,8 +268,14 @@
         $("screenLoading").classList.remove("hidden");
         const reason = event.detail && event.detail.reason;
         showToast(reason || "Desktop connection ended");
-        if (phoneSocket) { try { phoneSocket.close(); } catch (_) {} phoneSocket = null; }
         if (audioSocket) stopSound();
+        rfb = null;
+        sessionToken = "";
+        $("viewer").classList.add("hidden");
+        $("bar").classList.add("hidden");
+        $("welcome").classList.remove("hidden");
+        $("connectBtn").disabled = false;
+        $("connectBtn").innerHTML = "<span>CONNECT</span><b>→</b>";
       });
       rfb.addEventListener("credentialsrequired", () => showToast("The VNC server requested a password."));
       closeMenu();
@@ -288,4 +310,6 @@
   document.addEventListener("fullscreenchange", () => {
     if (rfb) rfb.scaleViewport = true;
   });
+  // Link the phone keyboard as soon as the TV page opens; it can type the PIN too.
+  connectPhoneKeyboard();
 })();
