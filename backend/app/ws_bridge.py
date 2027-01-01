@@ -1,4 +1,4 @@
-"""Authenticated WebSocket-to-TCP bridge for the VNC server."""
+"""Authenticated noVNC TCP bridge and desktop-audio WebSocket stream."""
 from __future__ import annotations
 
 import asyncio
@@ -12,12 +12,12 @@ import urllib.parse
 
 import websockets
 
-TOKEN = os.environ.get("DESKTOP_TOKEN", "")
-SESSION_SECRET = os.environ.get("DESKTOP_SESSION_SECRET", TOKEN)
+SESSION_SECRET = os.environ.get("DESKTOP_SESSION_SECRET", "")
 VNC_HOST = os.environ.get("VNC_HOST", "127.0.0.1")
 VNC_PORT = int(os.environ.get("VNC_PORT", "5900"))
 HOST = os.environ.get("WS_HOST", "0.0.0.0")
 PORT = int(os.environ.get("WS_PORT", "6080"))
+AUDIO_DEVICE = os.environ.get("AUDIO_DEVICE", "RemoteDesktop.monitor")
 
 def valid_session(value: str) -> bool:
     try:
@@ -30,16 +30,44 @@ def valid_session(value: str) -> bool:
         raw = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
         return int(json.loads(raw)["exp"]) > int(time.time())
     except Exception:
-        return bool(TOKEN) and hmac.compare_digest(value, TOKEN)
+        return False
 
-async def bridge(ws):
-    path = getattr(ws, "path", None) or ws.request.path
-    query = urllib.parse.parse_qs(urllib.parse.urlparse(path).query)
-    supplied = query.get("token", [""])[0]
-    if not SESSION_SECRET or not valid_session(supplied):
-        await ws.close(code=1008, reason="Unauthorized or expired session")
+async def audio_bridge(ws):
+    """Send 48 kHz, stereo, signed 16-bit PCM from the PulseAudio monitor."""
+    try:
+        process = await asyncio.create_subprocess_exec(
+            "parec",
+            "--device", AUDIO_DEVICE,
+            "--format=s16le",
+            "--rate=48000",
+            "--channels=2",
+            "--raw",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+    except (FileNotFoundError, OSError):
+        await ws.close(code=1011, reason="PulseAudio capture is unavailable")
         return
 
+    try:
+        assert process.stdout is not None
+        while True:
+            chunk = await process.stdout.read(3840)
+            if not chunk:
+                break
+            await ws.send(chunk)
+    except websockets.ConnectionClosed:
+        pass
+    finally:
+        if process.returncode is None:
+            process.terminate()
+            try:
+                await asyncio.wait_for(process.wait(), timeout=2)
+            except asyncio.TimeoutError:
+                process.kill()
+                await process.wait()
+
+async def vnc_bridge(ws):
     try:
         reader, writer = await asyncio.open_connection(VNC_HOST, VNC_PORT)
     except OSError:
@@ -53,6 +81,10 @@ async def bridge(ws):
                 await writer.drain()
         finally:
             writer.close()
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
 
     async def vnc_to_browser():
         try:
@@ -74,11 +106,24 @@ async def bridge(ws):
         except Exception:
             pass
 
+async def bridge(ws):
+    path = getattr(ws, "path", None) or ws.request.path
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(path).query)
+    token = query.get("token", [""])[0]
+    if not SESSION_SECRET or not valid_session(token):
+        await ws.close(code=1008, reason="Invalid or expired desktop session")
+        return
+
+    if query.get("channel", ["vnc"])[0] == "audio":
+        await audio_bridge(ws)
+    else:
+        await vnc_bridge(ws)
+
 async def main():
     if not SESSION_SECRET:
-        raise RuntimeError("Set DESKTOP_SESSION_SECRET before starting the WebSocket bridge")
+        raise RuntimeError("Set DESKTOP_SESSION_SECRET before starting the WebSocket bridge.")
     async with websockets.serve(bridge, HOST, PORT, max_size=None, ping_interval=20):
-        print(f"Authenticated VNC WebSocket bridge listening on {HOST}:{PORT}")
+        print(f"Authenticated desktop WebSocket bridge listening on {HOST}:{PORT}")
         await asyncio.Future()
 
 if __name__ == "__main__":
