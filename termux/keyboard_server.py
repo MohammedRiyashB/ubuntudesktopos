@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import socket
+import subprocess
+import re
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 import uvicorn
@@ -134,6 +136,32 @@ connect();
 
 
 def local_ip() -> str:
+    # Prefer the Android hotspot/AP interface address (commonly 192.168.43.1).
+    try:
+        result = subprocess.run(
+            ["ip", "-4", "-o", "addr", "show"],
+            capture_output=True, text=True, timeout=2, check=False,
+        )
+        candidates = []
+        for line in result.stdout.splitlines():
+            parts = line.split()
+            if "inet" not in parts or len(parts) < 4:
+                continue
+            iface = parts[1].split("@")[0].lower()
+            address = parts[parts.index("inet") + 1].split("/")[0]
+            if address.startswith(("127.", "169.254.")):
+                continue
+            preferred = any(tag in iface for tag in ("wlan", "ap", "softap", "tether", "wifi"))
+            private = address.startswith(("192.168.", "10.")) or bool(
+                re.match(r"^172\\.(1[6-9]|2[0-9]|3[01])\\.", address)
+            )
+            candidates.append((preferred and private, preferred, private, address))
+        if candidates:
+            candidates.sort(reverse=True)
+            return candidates[0][3]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         sock.connect(("1.1.1.1", 80))
