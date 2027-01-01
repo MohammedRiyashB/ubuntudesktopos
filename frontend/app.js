@@ -13,6 +13,7 @@
   let phoneRetryTimer = null;
   let phoneConnectTimeout = null;
   let phoneHostIndex = 0;
+  let phoneKeyboardWarningShown = false;
   let toastTimer = null;
 
   const showToast = message => {
@@ -153,7 +154,11 @@
             phoneHostIndex += 1;
           } else {
             phoneHostIndex = 0;
-            retryDelay = 3000;
+            retryDelay = 4000;
+            if (!phoneKeyboardWarningShown) {
+              phoneKeyboardWarningShown = true;
+              showToast("Phone keyboard not found. Check Termux server, hotspot connection and TV local-network permission.");
+            }
           }
         } else {
           retryDelay = 1200;
@@ -216,9 +221,21 @@
           for (const mod of held.reverse()) sendKey(mod, false);
         }
       };
-    } catch (_) {
-      phoneHostIndex = (phoneHostIndex + 1) % phoneKeyboardHosts.length;
-      phoneRetryTimer = setTimeout(connectPhoneKeyboard, 250);
+    } catch (error) {
+      console.warn("Local phone keyboard connection could not be created:", error);
+      if (phoneHostIndex + 1 < phoneKeyboardHosts.length) {
+        phoneHostIndex += 1;
+        phoneRetryTimer = setTimeout(connectPhoneKeyboard, 250);
+      } else {
+        phoneHostIndex = 0;
+        if (!phoneKeyboardWarningShown) {
+          phoneKeyboardWarningShown = true;
+          showToast(error && error.name === "SecurityError"
+            ? "TV browser blocked the local keyboard WebSocket from this HTTPS page."
+            : "Phone keyboard not found. Check Termux server and hotspot.");
+        }
+        phoneRetryTimer = setTimeout(connectPhoneKeyboard, 4000);
+      }
     }
   };
 
