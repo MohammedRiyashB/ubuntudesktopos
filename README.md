@@ -11,29 +11,37 @@ Kaggle runs the Linux desktop. Render serves the TV page. Termux runs only the l
 
 ## Start the Kaggle desktop
 
-Set the PIN yourself in the Kaggle cell. Use six digits and keep it private:
+Set the PIN yourself in a Kaggle cell. Use six digits and keep it private. This single `%%bash` cell starts the desktop and both tunnels in the background, then prints their new URLs:
 
 ```bash
-DESKTOP_PIN="123456" bash kaggle/start.sh
+%%bash
+cd /kaggle/working
+if [ ! -d ubuntudesktopos ]; then
+  git clone --depth 1 https://github.com/MohammedRiyashB/ubuntudesktopos.git
+fi
+cd ubuntudesktopos
+
+DESKTOP_PIN="123456" nohup bash kaggle/start.sh >/tmp/ubuntu-start.log 2>&1 &
+for i in $(seq 1 300); do
+  grep -q "UBUNTUDESKTOPOS BACKEND READY" /tmp/ubuntu-start.log && break
+  sleep 1
+done
+tail -n 14 /tmp/ubuntu-start.log
+
+nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8000 >/tmp/ubuntu-api-tunnel.log 2>&1 &
+nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 >/tmp/ubuntu-ws-tunnel.log 2>&1 &
+sleep 8
+echo "API URL:"
+grep -Eo 'https://[a-zA-Z0-9-]+\\.trycloudflare\\.com' /tmp/ubuntu-api-tunnel.log | head -n 1
+echo "WEBSOCKET URL:"
+grep -Eo 'https://[a-zA-Z0-9-]+\\.trycloudflare\\.com' /tmp/ubuntu-ws-tunnel.log | head -n 1
 ```
 
-Replace `123456` with your own six-digit PIN. The script installs Python dependencies, XFCE, Chrome Stable, x11vnc, PulseAudio and cloudflared. The Chrome desktop launcher includes the container-compatible root launch flag.
+Replace `123456` with your own PIN. The script installs Python dependencies, XFCE, Chrome Stable, x11vnc, PulseAudio and cloudflared. The Chrome desktop launcher includes the container-compatible root launch flag.
 
 The desktop API checks that the VNC port is actually listening before issuing a session. The PIN endpoint rejects invalid PIN lengths and rate-limits repeated incorrect attempts. The resulting signed session token expires after 12 hours.
 
-### Expose only the desktop API and desktop stream
-
-Run the two tunnel commands in separate Kaggle cells and leave both running:
-
-```bash
-cloudflared tunnel --url http://127.0.0.1:8000
-```
-
-```bash
-cloudflared tunnel --url http://127.0.0.1:6080
-```
-
-Set the API tunnel HTTPS URL as `apiBase` and the stream tunnel WSS URL as `websocketBase` in `frontend/config.js`. These Quick Tunnel URLs change when a Kaggle runtime restarts. **Neither tunnel is used for the phone keyboard.**
+Copy the printed API HTTPS URL into `apiBase` in `frontend/config.js`, and the printed WebSocket URL with `https` changed to `wss` into `websocketBase`. Quick Tunnel URLs change when Kaggle restarts. **These two tunnels are only for the desktop/API; neither is used for the phone keyboard.**
 
 ## Start the local phone keyboard
 
