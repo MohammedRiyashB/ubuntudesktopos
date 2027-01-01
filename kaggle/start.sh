@@ -149,7 +149,7 @@ exec runuser -u "$CHROME_USER" -- env \
   PULSE_COOKIE=/var/run/pulse/.config-cookie \
   /usr/bin/google-chrome-stable \
   --user-data-dir="$CHROME_HOME/.config/google-chrome" \
-  --start-maximized --disable-dev-shm-usage \
+  --start-maximized --start-fullscreen --disable-dev-shm-usage \
   "${CHROME_GPU_ARGS[@]}" \
   --no-first-run --no-default-browser-check "$@"
 CHROME
