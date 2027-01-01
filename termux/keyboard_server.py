@@ -122,7 +122,7 @@ body{display:flex;flex-direction:column}
 <div class="rotate-cover"><div class="rotate-box"><div class="rotate-icon">↻</div><b>Rotate your phone</b><p>Turn your phone sideways to use the full-size keyboard layout.</p></div></div>
 <script>
 const $=id=>document.getElementById(id);
-let ws=null,mods=new Set(),audioContext=null;
+let ws=null,mods=new Set(),audioContext=null,fullscreenStarted=false;
 const keyButtons=[...document.querySelectorAll('[data-key],[data-mod]')];
 
 function send(payload){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(payload))}
@@ -145,9 +145,19 @@ function clickSound(){
  }catch(_){}
  if(navigator.vibrate)navigator.vibrate(7);
 }
+async function enterFullscreen(){
+ if(fullscreenStarted)return;
+ fullscreenStarted=true;
+ try{
+  await document.documentElement.requestFullscreen();
+  if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape');
+ }catch(_){}
+}
 function tapKey(name){
+ enterFullscreen();
  send({type:'tap',key:name,modifiers:[...mods]});
  clickSound();
+ if(name==='CAPSLOCK'||name==='NUMLOCK'||name==='SCROLLLOCK'){const lockButton=document.querySelector('[data-key="'+name+'"]');if(lockButton)lockButton.classList.toggle('active')}
  if(name!=='CAPSLOCK'&&name!=='NUMLOCK'&&name!=='SCROLLLOCK'){
   mods.clear();document.querySelectorAll('[data-mod]').forEach(b=>b.classList.remove('active'));
  }
@@ -155,6 +165,7 @@ function tapKey(name){
 document.querySelectorAll('[data-mod]').forEach(button=>{
  button.addEventListener('pointerdown',event=>event.preventDefault());
  button.addEventListener('click',()=>{
+  enterFullscreen();
   const name=button.dataset.mod;
   if(mods.has(name)){mods.delete(name);button.classList.remove('active')}
   else{mods.add(name);button.classList.add('active')}
