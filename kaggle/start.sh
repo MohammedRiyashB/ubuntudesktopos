@@ -15,6 +15,12 @@ if [[ -z "${DESKTOP_SESSION_SECRET:-}" ]]; then
   export DESKTOP_SESSION_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
 fi
 export AUDIO_DEVICE="${AUDIO_DEVICE:-RemoteDesktop.monitor}"
+DESKTOP_WIDTH="${DESKTOP_WIDTH:-1366}"
+DESKTOP_HEIGHT="${DESKTOP_HEIGHT:-768}"
+if [[ ! "$DESKTOP_WIDTH" =~ ^[0-9]+$ || ! "$DESKTOP_HEIGHT" =~ ^[0-9]+$ ]]; then
+  echo "ERROR: DESKTOP_WIDTH and DESKTOP_HEIGHT must be numeric."
+  exit 1
+fi
 
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
@@ -83,8 +89,9 @@ if [[ "$PULSE_READY" != "1" ]]; then
   echo "WARNING: PulseAudio virtual output unavailable. Desktop video and mouse will work; Enable Sound will be unavailable."
 fi
 
-# 1080p virtual display; do not expose the VNC TCP port outside the Kaggle container.
-Xvfb :1 -screen 0 1920x1080x24 -dpi 96 -ac -nolisten tcp +extension RANDR >/tmp/ubuntu-xvfb.log 2>&1 &
+# Match the Samsung TV's native 1366x768 panel to avoid unnecessary scaling and reduce CPU/network load.
+# The VNC port remains bound to localhost only.
+Xvfb :1 -screen 0 "${DESKTOP_WIDTH}x${DESKTOP_HEIGHT}x24" -dpi 96 -ac -nolisten tcp +extension RANDR >/tmp/ubuntu-xvfb.log 2>&1 &
 XVFB_PID=$!
 sleep 2
 xset s off >/dev/null 2>&1 || true
@@ -99,15 +106,48 @@ xfconf-query -c xsettings -p /Net/ThemeName -s Adwaita-dark 2>/dev/null || true
 xfconf-query -c xsettings -p /Net/IconThemeName -s Adwaita 2>/dev/null || true
 xfconf-query -c xfwm4 -p /general/theme -s Default 2>/dev/null || true
 
-# Chrome runs inside the Kaggle root container, so its desktop launcher must pass --no-sandbox.
+# Run Chrome as an unprivileged desktop user: this keeps Chrome's sandbox enabled
+# and removes the --no-sandbox warning shown in the TV screenshot.
 if [[ -x /usr/bin/google-chrome-stable ]]; then
+  CHROME_USER="desktop"
+  CHROME_HOME="/home/$CHROME_USER"
+  if ! id "$CHROME_USER" >/dev/null 2>&1; then
+    useradd --create-home --shell /bin/bash "$CHROME_USER"
+  fi
+  install -d -o "$CHROME_USER" -g "$CHROME_USER" \
+    "$CHROME_HOME/Downloads" "$CHROME_HOME/Documents" "$CHROME_HOME/Pictures" \
+    "$CHROME_HOME/.config/google-chrome" "$CHROME_HOME/.local/share/applications"
+  if getent group pulse >/dev/null 2>&1; then
+    usermod -aG pulse "$CHROME_USER" || true
+  fi
+  install -d -m 700 -o "$CHROME_USER" -g "$CHROME_USER" /tmp/runtime-desktop
+
+  cat > /usr/local/bin/ubuntudesktop-chrome <<'CHROME'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+CHROME_USER="desktop"
+CHROME_HOME="/home/$CHROME_USER"
+exec runuser -u "$CHROME_USER" -- env \
+  -u DBUS_SESSION_BUS_ADDRESS \
+  HOME="$CHROME_HOME" USER="$CHROME_USER" LOGNAME="$CHROME_USER" \
+  DISPLAY="${DISPLAY:-:1}" XDG_RUNTIME_DIR=/tmp/runtime-desktop \
+  PULSE_SERVER=unix:/run/pulse/native PULSE_SINK=RemoteDesktop \
+  /usr/bin/google-chrome-stable \
+  --user-data-dir="$CHROME_HOME/.config/google-chrome" \
+  --start-maximized \
+  --disable-dev-shm-usage \
+  --disable-gpu --disable-gpu-compositing \
+  --no-first-run --no-default-browser-check "$@"
+CHROME
+  chmod 755 /usr/local/bin/ubuntudesktop-chrome
+
   cat > "$DESKTOP_HOME/.local/share/applications/google-chrome.desktop" <<'DESKTOP'
 [Desktop Entry]
 Version=1.0
 Type=Application
 Name=Google Chrome
-Comment=Browse the web
-Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check %U
+Comment=Fullscreen, CPU-optimized Chrome browser
+Exec=/usr/local/bin/ubuntudesktop-chrome %U
 Icon=google-chrome
 Terminal=false
 Categories=Network;WebBrowser;
@@ -120,7 +160,7 @@ fi
 
 # x11vnc forwards the actual USB mouse buttons and wheel events through VNC.
 x11vnc -display :1 -forever -shared -localhost -nopw -rfbport 5900 \
-  -wait 5 -defer 5 -threads -repeat >/tmp/ubuntu-x11vnc.log 2>&1 &
+  -noxdamage -wait 8 -defer 8 -threads -repeat >/tmp/ubuntu-x11vnc.log 2>&1 &
 VNC_PID=$!
 
 cd "$ROOT"
@@ -164,7 +204,8 @@ echo
 echo "UBUNTUDESKTOPOS BACKEND READY"
 cat /tmp/ubuntu-health.json
 echo "PIN: configured (not printed)"
-echo "Desktop: XFCE 1920x1080 | VNC localhost:5900"
+echo "Desktop: XFCE ${DESKTOP_WIDTH}x${DESKTOP_HEIGHT} | VNC localhost:5900"
+echo "Chrome: maximized, sandbox enabled, GPU artifacts mitigated"
 echo "API: http://127.0.0.1:8000 | WebSocket bridge: port 6080"
 echo "Downloads: $DESKTOP_HOME/Downloads"
 echo "Keep this Kaggle session running."
