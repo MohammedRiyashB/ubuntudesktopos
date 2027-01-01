@@ -18,4 +18,9 @@ python -m venv "$HOME/.venvs/ubuntukeyboard"
 cd "$REPO"
 echo
 echo "Starting local phone keyboard server. Keep this Termux session running."
-"$HOME/.venvs/ubuntukeyboard/bin/python" termux/keyboard_server.py
+"$HOME/.venvs/ubuntukeyboard/bin/python" termux/keyboard_server.py &
+SERVER_PID=$!
+sleep 2
+echo "Opening the local keyboard in Chrome: http://127.0.0.1:8765"
+am start -n com.android.chrome/com.google.android.apps.chrome.Main -a android.intent.action.VIEW -d "http://127.0.0.1:8765" >/dev/null 2>&1 || am start -a android.intent.action.VIEW -d "http://127.0.0.1:8765"
+wait "$SERVER_PID"
