@@ -27,7 +27,7 @@ apt-get install -y -qq --no-install-recommends \
   xvfb xfce4 xfce4-goodies xfce4-terminal dbus-x11 x11vnc xdotool x11-xserver-utils \
   thunar thunar-archive-plugin file-roller mousepad \
   fonts-dejavu fonts-noto-core fonts-noto-extra fonts-noto-color-emoji fonts-liberation \
-  ca-certificates curl wget unzip xdg-utils pulseaudio pulseaudio-utils
+  ca-certificates curl wget unzip git papirus-icon-theme xdg-utils pulseaudio pulseaudio-utils
 
 # Ensure the Python API and WebSocket bridge dependencies exist in a fresh Kaggle session.
 python -m pip install --quiet --disable-pip-version-check -r "$ROOT/backend/requirements.txt"
@@ -104,9 +104,21 @@ dbus-launch --exit-with-session startxfce4 >/tmp/ubuntu-xfce.log 2>&1 &
 XFCE_PID=$!
 sleep 7
 
-xfconf-query -c xsettings -p /Net/ThemeName -s Adwaita-dark 2>/dev/null || true
-xfconf-query -c xsettings -p /Net/IconThemeName -s Adwaita 2>/dev/null || true
-xfconf-query -c xfwm4 -p /general/theme -s Default 2>/dev/null || true
+# Windows 10-style XFCE theme (Linux remains the host OS).
+if [[ ! -d /usr/share/themes/Windows-10-Dark ]]; then
+  rm -rf /tmp/Windows-10-Dark
+  if git clone --depth 1 https://github.com/B00merang-Project/Windows-10-Dark.git /tmp/Windows-10-Dark >/dev/null 2>&1; then
+    install -d /usr/share/themes/Windows-10-Dark
+    cp -a /tmp/Windows-10-Dark/. /usr/share/themes/Windows-10-Dark/
+  else
+    echo "WARNING: Windows 10 theme download failed; keeping default XFCE theme."
+  fi
+fi
+if [[ -d /usr/share/themes/Windows-10-Dark ]]; then
+  xfconf-query -c xsettings -p /Net/ThemeName -s Windows-10-Dark 2>/dev/null || true
+  xfconf-query -c xfwm4 -p /general/theme -s Windows-10-Dark 2>/dev/null || true
+fi
+xfconf-query -c xsettings -p /Net/IconThemeName -s Papirus-Dark 2>/dev/null || true
 
 # Run Chrome as an unprivileged desktop user: this keeps Chrome's sandbox enabled
 # and removes the --no-sandbox warning shown in the TV screenshot.
@@ -173,8 +185,9 @@ DESKTOP
 fi
 
 # x11vnc forwards the actual USB mouse buttons and wheel events through VNC.
+# Keep the XDamage update path enabled for cleaner, lower-overhead screen updates.
 x11vnc -display :1 -forever -shared -localhost -nopw -rfbport 5900 \
-  -noxdamage -wait 8 -defer 8 -threads -repeat >/tmp/ubuntu-x11vnc.log 2>&1 &
+  -wait 8 -defer 8 -threads -repeat >/tmp/ubuntu-x11vnc.log 2>&1 &
 VNC_PID=$!
 
 cd "$ROOT"
