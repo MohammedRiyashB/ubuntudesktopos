@@ -178,7 +178,7 @@ document.querySelectorAll('[data-key]').forEach(button=>{
 });
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('gesturestart',e=>e.preventDefault());
-fetch('/info').then(r=>r.json()).then(data=>{if(data.tv_connected)$('tvStatus').textContent='TV CONNECTED'}).catch(()=>{});
+fetch('/info').then(r=>r.json()).then(data=>{if(data.tv_connected)$('tvStatus').textContent='TV CONNECTED';$('ipAddress').textContent='• '+data.ip}).catch(()=>{});
 connect();
 </script>
 </body></html>"""
