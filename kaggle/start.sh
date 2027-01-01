@@ -8,7 +8,7 @@ if [[ -z "${DESKTOP_TOKEN:-}" ]]; then
   echo "DESKTOP_TOKEN (keep private): $DESKTOP_TOKEN"
 fi
 if [[ -z "${DESKTOP_PIN:-}" ]]; then
-  export DESKTOP_PIN="$(python -c 'import secrets; print(f"{secrets.randbelow(900000)+100000:06d}')' )"
+  export DESKTOP_PIN="$(python -c 'import secrets; print(str(secrets.randbelow(900000)+100000).zfill(6))')"
   echo "DESKTOP_PIN (enter this on your TV; keep private): $DESKTOP_PIN"
 fi
 if [[ -z "${DESKTOP_SESSION_SECRET:-}" ]]; then
