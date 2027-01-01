@@ -1,15 +1,26 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import re
 import socket
+import ssl
 import subprocess
+from pathlib import Path
+
+import websockets
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 import uvicorn
 
-TV_CLIENTS: set[WebSocket] = set()
 PHONE_CLIENTS: set[WebSocket] = set()
+TV_IP = "10.97.167.198"
+TV_TOKEN_FILE = Path(__file__).with_name("samsung_tv_token")
+TV_SOCKET = None
+TV_CONNECTED = False
+TV_SEND_LOCK = asyncio.Lock()
+TV_TASK = None
 app = FastAPI(title="UbuntuDesktopOS K120 Phone Keyboard")
 
 PAGE = r"""<!doctype html>
@@ -223,9 +234,153 @@ async def page():
     return HTMLResponse(PAGE)
 
 
+
+async def notify_phone_status():
+    message = json.dumps({"type": "status", "tv_connected": TV_CONNECTED})
+    for phone in tuple(PHONE_CLIENTS):
+        try:
+            await phone.send_text(message)
+        except Exception:
+            PHONE_CLIENTS.discard(phone)
+
+
+async def samsung_tv_worker():
+    global TV_SOCKET, TV_CONNECTED
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    name = "UGhvbmUgS2V5Ym9hcmQ="  # base64("Phone Keyboard")
+    while True:
+        try:
+            token = TV_TOKEN_FILE.read_text().strip()
+            if not token:
+                TV_CONNECTED = False
+                await notify_phone_status()
+                await asyncio.sleep(3)
+                continue
+            url = (
+                f"wss://{TV_IP}:8002/api/v2/channels/samsung.remote.control"
+                f"?name={name}&token={token}"
+            )
+            async with websockets.connect(
+                url, ssl=context, open_timeout=10, ping_interval=20,
+                ping_timeout=20, close_timeout=3,
+            ) as tv:
+                TV_SOCKET = tv
+                TV_CONNECTED = True
+                await notify_phone_status()
+                async for raw in tv:
+                    try:
+                        event = json.loads(raw).get("event")
+                    except Exception:
+                        event = None
+                    if event == "ms.channel.unauthorized":
+                        TV_CONNECTED = False
+                        TV_SOCKET = None
+                        await notify_phone_status()
+                        break
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+        finally:
+            TV_SOCKET = None
+            TV_CONNECTED = False
+            await notify_phone_status()
+        await asyncio.sleep(3)
+
+
+@app.on_event("startup")
+async def start_samsung_tv_connection():
+    global TV_TASK
+    TV_TASK = asyncio.create_task(samsung_tv_worker())
+
+
+@app.on_event("shutdown")
+async def stop_samsung_tv_connection():
+    if TV_TASK:
+        TV_TASK.cancel()
+
+
+KEY_MAP = {
+    "ESC":"KEY_ESC", "F1":"KEY_F1", "F2":"KEY_F2", "F3":"KEY_F3",
+    "F4":"KEY_F4", "F5":"KEY_F5", "F6":"KEY_F6", "F7":"KEY_F7",
+    "F8":"KEY_F8", "F9":"KEY_F9", "F10":"KEY_F10", "F11":"KEY_F11",
+    "F12":"KEY_F12", "PRINTSCREEN":"KEY_PRINT", "SCROLLLOCK":"KEY_SCROLL",
+    "PAUSE":"KEY_PAUSE", "BACKQUOTE":"KEY_GRAVE",
+    "DIGIT1":"KEY_1", "DIGIT2":"KEY_2", "DIGIT3":"KEY_3",
+    "DIGIT4":"KEY_4", "DIGIT5":"KEY_5", "DIGIT6":"KEY_6",
+    "DIGIT7":"KEY_7", "DIGIT8":"KEY_8", "DIGIT9":"KEY_9",
+    "DIGIT0":"KEY_0", "MINUS":"KEY_MINUS", "EQUAL":"KEY_EQUAL",
+    "BACKSPACE":"KEY_BACK", "TAB":"KEY_TAB", "Q":"KEY_Q", "W":"KEY_W",
+    "E":"KEY_E", "R":"KEY_R", "T":"KEY_T", "Y":"KEY_Y", "U":"KEY_U",
+    "I":"KEY_I", "O":"KEY_O", "P":"KEY_P",
+    "BRACKET_LEFT":"KEY_LEFTBRACE", "BRACKET_RIGHT":"KEY_RIGHTBRACE",
+    "BACKSLASH":"KEY_BACKSLASH", "CAPSLOCK":"KEY_CAPSLOCK",
+    "A":"KEY_A", "S":"KEY_S", "D":"KEY_D", "F":"KEY_F", "G":"KEY_G",
+    "H":"KEY_H", "J":"KEY_J", "K":"KEY_K", "L":"KEY_L",
+    "SEMICOLON":"KEY_SEMICOLON", "QUOTE":"KEY_APOSTROPHE",
+    "ENTER":"KEY_ENTER", "Z":"KEY_Z", "X":"KEY_X", "C":"KEY_C",
+    "V":"KEY_V", "B":"KEY_B", "N":"KEY_N", "M":"KEY_M",
+    "COMMA":"KEY_COMMA", "PERIOD":"KEY_DOT", "SLASH":"KEY_SLASH",
+    "SPACE":"KEY_SPACE", "META":"KEY_MENU", "MENU":"KEY_MENU",
+    "INSERT":"KEY_INSERT", "HOME":"KEY_HOME", "PAGEUP":"KEY_PAGEUP",
+    "DELETE":"KEY_DELETE", "END":"KEY_END", "PAGEDOWN":"KEY_PAGEDOWN",
+    "UP":"KEY_UP", "LEFT":"KEY_LEFT", "DOWN":"KEY_DOWN", "RIGHT":"KEY_RIGHT",
+    "NUMLOCK":"KEY_NUMLOCK", "KP_DIVIDE":"KEY_SLASH",
+    "KP_MULTIPLY":"KEY_STAR", "KP_SUBTRACT":"KEY_MINUS",
+    "KP7":"KEY_7", "KP8":"KEY_8", "KP9":"KEY_9", "KP_ADD":"KEY_PLUS",
+    "KP4":"KEY_4", "KP5":"KEY_5", "KP6":"KEY_6",
+    "KP1":"KEY_1", "KP2":"KEY_2", "KP3":"KEY_3",
+    "KP_ENTER":"KEY_ENTER", "KP0":"KEY_0", "KP_DECIMAL":"KEY_DOT",
+}
+MOD_MAP = {"SHIFT":"KEY_SHIFT", "CTRL":"KEY_CTRL", "ALT":"KEY_ALT", "ALTGR":"KEY_ALT"}
+
+
+async def send_samsung_key(key_name: str, modifiers):
+    if not TV_SOCKET or not TV_CONNECTED:
+        return False
+    key_code = KEY_MAP.get(key_name)
+    if not key_code:
+        return False
+
+    async def command(cmd, code):
+        await TV_SOCKET.send(json.dumps({
+            "method": "ms.remote.control",
+            "params": {
+                "Cmd": cmd,
+                "DataOfCmd": code,
+                "Option": "false",
+                "TypeOfRemote": "SendRemoteKey",
+            },
+        }))
+
+    async with TV_SEND_LOCK:
+        if not TV_SOCKET or not TV_CONNECTED:
+            return False
+        pressed = []
+        try:
+            for modifier in modifiers or []:
+                mod_code = MOD_MAP.get(modifier)
+                if mod_code and mod_code not in pressed:
+                    await command("Press", mod_code)
+                    pressed.append(mod_code)
+            await command("Click", key_code)
+        finally:
+            for mod_code in reversed(pressed):
+                try:
+                    await command("Release", mod_code)
+                except Exception:
+                    pass
+    return True
+
+
 @app.get("/info")
 async def info():
-    return {"ip": local_ip(), "port": 8765, "tv_connected": bool(TV_CLIENTS)}
+    return {
+        "ip": local_ip(), "port": 8765, "tv_connected": TV_CONNECTED,
+        "tv_ip": TV_IP, "tv_name": "Samsung UA32T4310BKXXL",
+    }
 
 
 @app.websocket("/ws")
@@ -240,44 +395,25 @@ async def keyboard(ws: WebSocket):
     if origin and origin not in allowed:
         await ws.close(code=1008, reason="Origin not allowed")
         return
-    if role not in {"phone", "tv"}:
-        await ws.close(code=1008, reason="Unknown client role")
+    if role != "phone":
+        await ws.close(code=1008, reason="Only phone keyboard clients are supported")
         return
 
     await ws.accept()
-    if role == "tv":
-        TV_CLIENTS.add(ws)
-        for phone in tuple(PHONE_CLIENTS):
-            try:
-                await phone.send_text('{"type":"status","tv_connected":true}')
-            except Exception:
-                pass
-        try:
-            while True:
-                await ws.receive_text()
-        except WebSocketDisconnect:
-            pass
-        finally:
-            TV_CLIENTS.discard(ws)
-            for phone in tuple(PHONE_CLIENTS):
-                try:
-                    await phone.send_text('{"type":"status","tv_connected":false}')
-                except Exception:
-                    pass
-        return
-
     PHONE_CLIENTS.add(ws)
+    await ws.send_text(json.dumps({"type": "status", "tv_connected": TV_CONNECTED}))
     try:
         while True:
             raw = await ws.receive_text()
-            stale = []
-            for client in tuple(TV_CLIENTS):
-                try:
-                    await client.send_text(raw)
-                except Exception:
-                    stale.append(client)
-            for client in stale:
-                TV_CLIENTS.discard(client)
+            try:
+                payload = json.loads(raw)
+                if payload.get("type") == "tap":
+                    await send_samsung_key(
+                        str(payload.get("key", "")),
+                        payload.get("modifiers", []),
+                    )
+            except (ValueError, TypeError, AttributeError):
+                continue
     except WebSocketDisconnect:
         pass
     finally:
@@ -286,5 +422,7 @@ async def keyboard(ws: WebSocket):
 
 if __name__ == "__main__":
     print("Phone keyboard: http://127.0.0.1:8765")
-    print(f"Hotspot address for TV: ws://{local_ip()}:8765/ws?role=tv")
+    print(f"Phone keyboard: http://{local_ip()}:8765")
+    print(f"Samsung TV target: {TV_IP}:8002 (authenticated)")
+    print(f"Pairing token file: {TV_TOKEN_FILE}")
     uvicorn.run(app, host="0.0.0.0", port=8765, log_level="warning")
