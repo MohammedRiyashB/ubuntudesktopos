@@ -9,11 +9,6 @@
   let audioContext = null;
   let audioNextTime = 0;
   let soundEnabled = false;
-  let phoneSocket = null;
-  let phoneRetryTimer = null;
-  let phoneConnectTimeout = null;
-  let phoneHostIndex = 0;
-  let phoneKeyboardWarningShown = false;
   let toastTimer = null;
 
   const showToast = message => {
@@ -114,131 +109,6 @@
     else await startSound();
   };
 
-  const phoneKeyboardHosts = (() => {
-    const configured = Array.isArray(cfg.phoneKeyboardHosts) ? cfg.phoneKeyboardHosts : [];
-    const first = cfg.phoneKeyboardHost ? [cfg.phoneKeyboardHost] : [];
-    const defaults = ["192.168.43.1", "192.168.232.1", "192.168.137.1", "192.168.1.1"];
-    return first.concat(configured, defaults).map(value => String(value).trim())
-      .filter((value, index, all) => value && all.indexOf(value) === index);
-  })();
-
-  const connectPhoneKeyboard = () => {
-    if (phoneSocket && (phoneSocket.readyState === WebSocket.OPEN || phoneSocket.readyState === WebSocket.CONNECTING)) return;
-    if (!phoneKeyboardHosts.length) return;
-    if (phoneRetryTimer) { clearTimeout(phoneRetryTimer); phoneRetryTimer = null; }
-    if (phoneConnectTimeout) { clearTimeout(phoneConnectTimeout); phoneConnectTimeout = null; }
-
-    const host = phoneKeyboardHosts[phoneHostIndex % phoneKeyboardHosts.length];
-    let connected = false;
-    try {
-      const candidate = new WebSocket("ws://" + host + ":8765/ws?role=tv");
-      phoneSocket = candidate;
-      phoneConnectTimeout = setTimeout(() => {
-        if (!connected && candidate.readyState === WebSocket.CONNECTING) candidate.close();
-      }, 1500);
-      candidate.onopen = () => {
-        connected = true;
-        if (phoneConnectTimeout) { clearTimeout(phoneConnectTimeout); phoneConnectTimeout = null; }
-        phoneHostIndex = phoneKeyboardHosts.indexOf(host);
-        console.info("Local Termux keyboard connected:", host);
-      };
-      candidate.onerror = () => {
-        // The next local gateway candidate is tried by onclose.
-      };
-      candidate.onclose = () => {
-        if (phoneConnectTimeout) { clearTimeout(phoneConnectTimeout); phoneConnectTimeout = null; }
-        if (phoneSocket === candidate) phoneSocket = null;
-        let retryDelay = 250;
-        if (!connected) {
-          if (phoneHostIndex + 1 < phoneKeyboardHosts.length) {
-            phoneHostIndex += 1;
-          } else {
-            phoneHostIndex = 0;
-            retryDelay = 4000;
-            if (!phoneKeyboardWarningShown) {
-              phoneKeyboardWarningShown = true;
-              showToast("Phone keyboard not found. Check Termux server, hotspot connection and TV local-network permission.");
-            }
-          }
-        } else {
-          retryDelay = 1200;
-        }
-        phoneRetryTimer = setTimeout(connectPhoneKeyboard, retryDelay);
-      };
-      candidate.onmessage = event => {
-        if (typeof event.data !== "string") return;
-        let message;
-        try { message = JSON.parse(event.data); } catch (_) { return; }
-        if (!rfb) {
-          if (message.type !== "tap") return;
-          const name = String(message.key || "").toUpperCase();
-          const field = $("pinInput");
-          if (name === "BACKSPACE") {
-            field.value = field.value.slice(0, -1);
-          } else if (/^DIGIT[0-9]$/.test(name) || /^KP[0-9]$/.test(name)) {
-            if (field.value.length < 6) field.value += name.slice(-1);
-          } else if (name === "ENTER" || name === "KP_ENTER") {
-            if (field.value.length === 6) $("connectBtn").click();
-          }
-          setHint(field.value.length === 6 ? "Six digits entered. Select CONNECT." : "PIN: " + field.value.length + " / 6");
-          return;
-        }
-        const keysyms = {
-          ESC:0xff1b,TAB:0xff09,ENTER:0xff0d,SPACE:0x20,BACKSPACE:0xff08,DELETE:0xffff,
-          INSERT:0xff63,HOME:0xff50,END:0xff57,PAGEUP:0xff55,PAGEDOWN:0xff56,
-          UP:0xff52,DOWN:0xff54,LEFT:0xff51,RIGHT:0xff53,
-          PRINTSCREEN:0xff61,SCROLLLOCK:0xff14,PAUSE:0xff13,CAPSLOCK:0xffe5,NUMLOCK:0xff7f,
-          CTRL:0xffe3,CTRL_R:0xffe4,SHIFT:0xffe1,SHIFT_R:0xffe2,ALT:0xffe9,ALTGR:0xffea,
-          META:0xffeb,MENU:0xff67,
-          F1:0xffbe,F2:0xffbf,F3:0xffc0,F4:0xffc1,F5:0xffc2,F6:0xffc3,
-          F7:0xffc4,F8:0xffc5,F9:0xffc6,F10:0xffc7,F11:0xffc8,F12:0xffc9,
-          KP0:0xffb0,KP1:0xffb1,KP2:0xffb2,KP3:0xffb3,KP4:0xffb4,KP5:0xffb5,
-          KP6:0xffb6,KP7:0xffb7,KP8:0xffb8,KP9:0xffb9,KP_DECIMAL:0xffae,
-          KP_DIVIDE:0xffaf,KP_MULTIPLY:0xffaa,KP_SUBTRACT:0xffad,KP_ADD:0xffab,KP_ENTER:0xff8d,
-          BACKQUOTE:0x60,MINUS:0x2d,EQUAL:0x3d,BRACKET_LEFT:0x5b,BRACKET_RIGHT:0x5d,
-          BACKSLASH:0x5c,SEMICOLON:0x3b,QUOTE:0x27,COMMA:0x2c,PERIOD:0x2e,SLASH:0x2f,
-          DIGIT1:0x31,DIGIT2:0x32,DIGIT3:0x33,DIGIT4:0x34,DIGIT5:0x35,
-          DIGIT6:0x36,DIGIT7:0x37,DIGIT8:0x38,DIGIT9:0x39,DIGIT0:0x30
-        };
-        const sendKey = (sym, down) => rfb.sendKey(sym, null, down);
-        const tap = sym => { sendKey(sym, true); sendKey(sym, false); };
-        const resolveKey = raw => {
-          const name = String(raw || "").toUpperCase();
-          if (keysyms[name]) return keysyms[name];
-          if (/^[A-Z]$/.test(name)) return name.toLowerCase().charCodeAt(0);
-          return 0;
-        };
-        if (message.type === "tap") {
-          const sym = resolveKey(message.key);
-          if (!sym) return;
-          const held = [];
-          const modifiers = {CTRL:0xffe3,SHIFT:0xffe1,ALT:0xffe9,ALTGR:0xffea};
-          for (const name of (Array.isArray(message.modifiers) ? message.modifiers : [])) {
-            const mod = modifiers[String(name).toUpperCase()];
-            if (mod) { sendKey(mod, true); held.push(mod); }
-          }
-          tap(sym);
-          for (const mod of held.reverse()) sendKey(mod, false);
-        }
-      };
-    } catch (error) {
-      console.warn("Local phone keyboard connection could not be created:", error);
-      if (phoneHostIndex + 1 < phoneKeyboardHosts.length) {
-        phoneHostIndex += 1;
-        phoneRetryTimer = setTimeout(connectPhoneKeyboard, 250);
-      } else {
-        phoneHostIndex = 0;
-        if (!phoneKeyboardWarningShown) {
-          phoneKeyboardWarningShown = true;
-          showToast(error && error.name === "SecurityError"
-            ? "TV browser blocked the local keyboard WebSocket from this HTTPS page."
-            : "Phone keyboard not found. Check Termux server and hotspot.");
-        }
-        phoneRetryTimer = setTimeout(connectPhoneKeyboard, 4000);
-      }
-    }
-  };
-
   const disconnect = async () => {
     await stopSound();
     if (phoneRetryTimer) { clearTimeout(phoneRetryTimer); phoneRetryTimer = null; }
@@ -309,7 +179,6 @@
         $("screenLoading").classList.add("hidden");
         $("screen").focus();
         showToast("Desktop connected");
-        connectPhoneKeyboard();
       });
       rfb.addEventListener("disconnect", event => {
         $("screenLoading").classList.remove("hidden");
@@ -362,6 +231,4 @@
   document.addEventListener("fullscreenchange", () => {
     if (rfb) rfb.scaleViewport = true;
   });
-  // Link the phone keyboard as soon as the TV page opens; it can type the PIN too.
-  connectPhoneKeyboard();
 })();
