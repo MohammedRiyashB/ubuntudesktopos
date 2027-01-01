@@ -131,7 +131,7 @@ READY=0
 for _ in $(seq 1 45); do
   if curl -fsS http://127.0.0.1:8000/health >/tmp/ubuntu-health.json 2>/dev/null && \
      grep -q '"desktop":"ready"' /tmp/ubuntu-health.json && \
-     (echo >/dev/tcp/127.0.0.1/6080) 2>/dev/null; then
+     python -c 'import socket; s=socket.create_connection(("127.0.0.1", 6080), 1); s.close()' 2>/dev/null; then
     READY=1
     break
   fi
