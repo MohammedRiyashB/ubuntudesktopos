@@ -1,71 +1,60 @@
 # UbuntuDesktopOS
 
-A browser-accessible Ubuntu XFCE desktop prototype.
+A fullscreen Linux desktop streamed to a TV, with a local phone keyboard.
 
-**Architecture**
-- **Frontend:** static web app on Render.
-- **Desktop runtime:** temporary Kaggle CPU notebook session.
-- **Desktop:** XFCE on Xvfb, exposed through a WebSocket-to-VNC bridge.
-- **Viewer:** noVNC in the browser.
+## Architecture
 
-> This is a remote Linux desktop prototype, not a bootable Ubuntu VM or a replacement for Android/TV firmware. Kaggle sessions are temporary and may stop at any time. CPU-only rendering and encoding will limit responsiveness; this cannot promise 0 ms latency, console-grade gaming, or 24/7 uptime.
+- **Kaggle CPU session:** runs Ubuntu-based XFCE, Google Chrome Stable, x11vnc, the PIN API, and the authenticated WebSocket/audio bridge.
+- **Render Static Site:** serves the TV frontend at https://ubuntudesktopos.onrender.com.
+- **Phone + Termux:** runs a local keyboard server on the phone hotspot and opens a full-size K120-style touchscreen keyboard in Chrome.
+- **TV:** opens the Render frontend, enters the six-digit PIN, displays only the remote Linux desktop, and uses a USB mouse for left-click, right-click, and scroll through noVNC.
 
-## Repository layout
+The phone keyboard connects locally over the hotspot. It is not a Linux desktop and does not host the desktop runtime.
 
-- `frontend/` — responsive browser desktop viewer.
-- `backend/` — FastAPI health/control API and authenticated WebSocket bridge.
-- `kaggle/` — notebook setup and startup script for Kaggle CPU.
-- `docs/` — deployment and security notes.
+## Start the desktop in Kaggle
 
-## 1. Deploy the frontend to Render
+Set your own six-digit PIN in the Kaggle cell. Do not commit the PIN to GitHub.
 
-Create a **Static Site** from this public repository:
-- Root directory: `frontend`
-- Build command: leave empty
-- Publish directory: `.`
-
-Add the environment setting in `frontend/config.js` (or edit the file before deploy) to point to your currently running Kaggle backend's public HTTPS tunnel URL. The URL is temporary and changes when the Kaggle session restarts.
-
-## 2. Start the desktop in Kaggle
-
-1. Create a Kaggle Notebook with **CPU** accelerator.
-2. Add this repository as notebook input, or clone it in a cell.
-3. Run `kaggle/start.sh` from a notebook cell:
-   ```bash
-   bash kaggle/start.sh
-   ```
-4. Copy the API and WebSocket tunnel URLs into the frontend configuration. The browser will prompt for the private session token; do not commit it.
-5. Keep the notebook session running while using the desktop.
-
-Kaggle does not provide a permanent public server. You must create a secure tunnel using a provider/account you trust. Do not expose the desktop bridge to the public internet without access control.
-
-## 3. Local development
-
-Python 3.10+:
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r backend/requirements.txt
-export DESKTOP_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
+DESKTOP_PIN="123456" bash kaggle/start.sh
 ```
 
-The API reports whether the VNC desktop is reachable. The WebSocket bridge listens on port 6080 and requires the same bearer token in the `?token=` query parameter. The frontend asks for this token at connection time and does not save it in the repository.
+Replace 123456 with your own six digits. The script rejects missing or invalid PINs. It starts the 1920×1080 XFCE desktop, Chrome Stable on amd64, and a virtual PulseAudio output for desktop audio.
 
-## Security
+Expose these two Kaggle ports through HTTPS/WSS tunnels:
 
-- Use a long random token; never commit it.
-- Use HTTPS/WSS tunnels only.
-- Restrict tunnel access where possible.
-- Stop the Kaggle session when finished.
-- This prototype is intended for one trusted user, not multi-user hosting.
-- Never paste API keys or tunnel credentials into public notebook output.
+- API: port **8000**
+- Desktop and audio WebSocket: port **6080**
 
-## Current limitations
+When Quick Tunnel URLs change, update `frontend/config.js` with the new API HTTPS URL and WebSocket WSS URL. The phone hotspot address is normally `192.168.43.1`; update `phoneKeyboardHost` in the same config file only when the IP printed by Termux is different. Render automatically deploys frontend commits from `main`.
 
-- Kaggle sessions are ephemeral and subject to quotas and idle/session limits.
-- CPU-only desktop rendering is not suitable for demanding 3D games.
-- Remote desktop latency depends on network path, frame rate, encoding, and device/browser.
-- The frontend needs a reachable API URL and WebSocket URL; it cannot discover a Kaggle tunnel automatically.
+## Start the phone keyboard
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+1. Enable the phone hotspot and connect the TV to it.
+2. Open Termux and run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MohammedRiyashB/ubuntudesktopos/main/termux/start.sh | bash
+```
+
+The script installs the Termux dependencies, starts the local server on port **8765**, and opens the keyboard page in Chrome. Rotate the phone to landscape. Tap a key once to enter fullscreen. The keyboard has QWERTY, function keys, navigation, modifiers, arrow keys, and a numeric keypad; it includes key-click sound and haptic feedback.
+
+Keep Termux running while using the keyboard. The TV frontend reconnects to the configured phone hotspot address automatically when the desktop session is connected.
+
+## TV controls
+
+1. Open https://ubuntudesktopos.onrender.com on the TV.
+2. Enter the same six-digit PIN configured in Kaggle.
+3. The remote desktop opens fullscreen.
+4. The three-dot menu contains only **Fullscreen** and **Enable Sound**.
+
+The USB mouse is handled directly by noVNC. Its pointer events carry left-click, right-click, and wheel scrolling to the Linux desktop; the frontend does not replace the mouse with a simulated pointer.
+
+## Security and limitations
+
+- Use a private six-digit PIN. Failed PIN attempts are rate-limited.
+- Session tokens are signed by a per-session secret and expire after 12 hours.
+- Keep the Kaggle notebook and its tunnels running. Kaggle sessions and Quick Tunnel URLs are temporary.
+- The TV and phone must share the phone hotspot for the local keyboard relay.
+- Browsers may ask permission before a secure webpage can open a local WebSocket. Allow local-network access when prompted.
+- CPU-only remote desktop performance depends on the Kaggle session and network path; this is not a native TV operating system or a console-grade gaming VM.
