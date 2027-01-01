@@ -154,7 +154,6 @@
     if (action === "disconnect") disconnect();
   });
 
-  $("fullscreenBtn").addEventListener("click", toggleFullscreen);
   $("closeHelpBtn").addEventListener("click", closeHelp);
   $("helpDoneBtn").addEventListener("click", closeHelp);
   $("helpOverlay").addEventListener("click", event => {
