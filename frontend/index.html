@@ -1,17 +1,117 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#10131b"><title>UbuntuDesktopOS</title>
-<link rel="stylesheet" href="style.css">
-<script src="config.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090b10">
+  <meta name="color-scheme" content="dark">
+  <title>UbuntuDesktopOS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=20270101-tv-shell">
+  <script src="config.js"></script>
 </head>
 <body>
-<header class="topbar"><div class="brand"><span class="mark">U</span>UbuntuDesktopOS</div><div class="status"><i id="statusDot"></i><span id="statusText">Not connected</span></div></header>
-<main>
-<section class="welcome" id="welcome"><div class="eyebrow">REMOTE LINUX WORKSPACE</div><h1>Your desktop.<br><em>In the browser.</em></h1><p>Connect to your active Kaggle desktop session to open the Ubuntu XFCE workspace.</p><button id="connectBtn">Connect desktop ↗</button><p class="hint" id="hint">Configure the API URL, WebSocket URL and temporary session token in config.js.</p></section>
-<section class="viewer hidden" id="viewer"><div class="viewerbar"><span>Ubuntu · XFCE</span><div><button class="subtle" id="fullscreenBtn">Fullscreen</button><button class="subtle" id="disconnectBtn">Disconnect</button></div></div><div id="screen"><div class="loading">Waiting for desktop stream…</div></div></section>
-</main>
-<footer>UbuntuDesktopOS · Kaggle runtime is temporary; performance depends on CPU and network.</footer>
-<script type="module" src="app.js?v=20270101-2"></script>
-</body></html>
+  <div class="app-shell" id="appShell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="UbuntuDesktopOS home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span class="brand-name">Ubuntu<span>DesktopOS</span></span>
+      </a>
+
+      <div class="session-indicator" aria-live="polite">
+        <span class="status-led" id="statusDot"></span>
+        <span id="statusText">Ready to connect</span>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-button fullscreen-shortcut" id="fullscreenBtn" type="button" aria-label="Enter fullscreen" title="Fullscreen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg>
+        </button>
+        <button class="icon-button menu-trigger" id="menuBtn" type="button" aria-label="Open menu" aria-haspopup="true" aria-expanded="false" aria-controls="appMenu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
+        </button>
+      </div>
+
+      <nav class="menu-panel hidden" id="appMenu" role="menu" aria-label="Workspace menu">
+        <button class="menu-item" type="button" role="menuitem" data-action="fullscreen">
+          <span class="menu-icon">⛶</span><span>Fullscreen</span><kbd>F</kbd>
+        </button>
+        <button class="menu-item" type="button" role="menuitem" data-action="fit">
+          <span class="menu-icon">▣</span><span>Fit to screen</span><span class="menu-check" id="fitCheck">✓</span>
+        </button>
+        <div class="menu-separator"></div>
+        <button class="menu-item" type="button" role="menuitem" data-action="input">
+          <span class="menu-icon">⌨</span><span>Mouse &amp; keyboard help</span>
+        </button>
+        <button class="menu-item danger" type="button" role="menuitem" data-action="disconnect">
+          <span class="menu-icon">↪</span><span>Disconnect desktop</span>
+        </button>
+      </nav>
+    </header>
+
+    <main class="main-area">
+      <section class="welcome-view" id="welcome">
+        <div class="welcome-content">
+          <div class="welcome-kicker"><span class="kicker-line"></span> YOUR CLOUD WORKSPACE</div>
+          <div class="welcome-mark" aria-hidden="true">
+            <span class="brand-mark large"><span></span><span></span><span></span><span></span></span>
+          </div>
+          <h1>Your desktop.<br><span>On the big screen.</span></h1>
+          <p class="welcome-copy">A full Linux workspace, streamed straight to your browser.</p>
+          <button class="connect-button" id="connectBtn" type="button">
+            <span>Connect desktop</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+          </button>
+          <p class="connection-hint" id="hint" aria-live="polite">Connect to your running desktop session to continue.</p>
+          <div class="welcome-foot"><span class="tiny-led"></span> Secure remote session <span class="foot-dot">·</span> Kaggle runtime</div>
+        </div>
+      </section>
+
+      <section class="workspace-view hidden" id="viewer" aria-label="Remote desktop">
+        <div class="workspace-toolbar">
+          <div class="workspace-title">
+            <span class="ubuntu-symbol">u</span>
+            <span class="workspace-label">Ubuntu Desktop</span>
+            <span class="workspace-divider"></span>
+            <span class="workspace-subtitle">XFCE session</span>
+          </div>
+          <div class="workspace-tools">
+            <span class="live-pill"><span class="tiny-led"></span> LIVE</span>
+          </div>
+        </div>
+        <div class="screen-wrap">
+          <div id="screen" tabindex="0" aria-label="Remote desktop screen">
+            <div class="screen-loading" id="screenLoading">
+              <span class="loader-ring"></span>
+              <span>Starting your workspace…</span>
+            </div>
+          </div>
+        </div>
+        <div class="workspace-footer">
+          <span>DESKTOP SESSION</span>
+          <span class="footer-center">Mouse · Keyboard · Touch</span>
+          <span id="screenState">Waiting for stream</span>
+        </div>
+      </section>
+    </main>
+
+    <div class="help-overlay hidden" id="helpOverlay" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <div class="help-card">
+        <div class="help-heading">
+          <div><span class="help-eyebrow">INPUT GUIDE</span><h2 id="helpTitle">Control your desktop</h2></div>
+          <button class="icon-button close-help" id="closeHelpBtn" type="button" aria-label="Close help">×</button>
+        </div>
+        <div class="input-row"><span class="input-symbol">◉</span><div><strong>USB / Bluetooth mouse</strong><small>Move the pointer. Left-click to select, right-click for context menus, scroll to move pages.</small></div></div>
+        <div class="input-row"><span class="input-symbol">⌨</span><div><strong>Keyboard</strong><small>Click inside the desktop, then type. TV remote arrows and Enter work where the Linux app supports them.</small></div></div>
+        <div class="input-row"><span class="input-symbol">✣</span><div><strong>Touchscreen</strong><small>Tap to click and drag to move. Use two-finger scrolling where supported by your browser.</small></div></div>
+        <button class="help-done" id="helpDoneBtn" type="button">Got it</button>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script type="module" src="app.js?v=20270101-tv-shell"></script>
+</body>
+</html>

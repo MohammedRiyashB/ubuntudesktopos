@@ -1,110 +1,185 @@
 (() => {
+  "use strict";
   const cfg = window.UBUNTU_DESKTOP_CONFIG || {};
   const $ = id => document.getElementById(id);
   let rfb = null;
+  let fitToScreen = true;
+  let toastTimer = null;
 
-  const setStatus = (label, online) => {
+  const setStatus = (label, online = false) => {
     $("statusText").textContent = label;
     $("statusDot").classList.toggle("online", !!online);
+    $("screenState").textContent = online ? "Stream connected" : label;
   };
 
-  const setHint = message => {
-    $("hint").textContent = message;
+  const setHint = message => { $("hint").textContent = message; };
+  const showToast = message => {
+    const toast = $("toast");
+    toast.textContent = message;
+    toast.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.add("hidden"), 2600);
   };
 
-  $("connectBtn").addEventListener("click", async () => {
-    if (!cfg.apiBase || !cfg.websocketBase) {
-      setHint("Configuration missing: check frontend/config.js.");
-      return;
-    }
+  const closeMenu = () => {
+    $("appMenu").classList.add("hidden");
+    $("menuBtn").setAttribute("aria-expanded", "false");
+  };
 
-    const sessionToken = window.prompt(
-      "Paste the temporary Kaggle DESKTOP_TOKEN. It will not be saved:"
-    );
-    if (!sessionToken) {
-      setHint("Connection cancelled. Tap Connect desktop to try again.");
-      return;
-    }
+  const setFit = enabled => {
+    fitToScreen = !!enabled;
+    if (rfb) rfb.scaleViewport = fitToScreen;
+    $("fitCheck").classList.toggle("hidden", !fitToScreen);
+    showToast(fitToScreen ? "Fit to screen enabled" : "Original desktop scaling selected");
+  };
 
-    const button = $("connectBtn");
-    button.disabled = true;
-    button.textContent = "Checking session…";
-    setStatus("Checking Kaggle session…", false);
-    setHint("Contacting your Kaggle desktop session…");
-
+  const toggleFullscreen = async () => {
     try {
-      const response = await fetch(
-        cfg.apiBase.replace(/\/$/, "") + "/session",
-        { headers: { Authorization: "Bearer " + sessionToken } }
-      );
-
-      if (!response.ok) {
-        let detail = "Session unavailable (HTTP " + response.status + ")";
-        try {
-          const body = await response.json();
-          if (body.detail) detail = body.detail;
-        } catch (_) {}
-        throw new Error(detail);
+      if (!document.fullscreenElement) {
+        await $("appShell").requestFullscreen();
+      } else {
+        await document.exitFullscreen();
       }
-
-      setStatus("Loading desktop viewer…", false);
-      setHint("Session verified. Loading the browser viewer…");
-
-      // Load noVNC only after the click handler is already active. A CDN
-      // failure can therefore be reported on screen instead of disabling
-      // the entire frontend module before the button is wired.
-      const module = await import(
-        "https://cdn.jsdelivr.net/gh/novnc/noVNC@v1.5.0/core/rfb.js"
-      );
-      const RFB = module.default;
-      if (!RFB) throw new Error("The noVNC viewer module did not load.");
-
-      const ws = cfg.websocketBase.replace(/\/$/, "") +
-        "/?token=" + encodeURIComponent(sessionToken);
-
-      $("welcome").classList.add("hidden");
-      $("viewer").classList.remove("hidden");
-
-      rfb = new RFB($("screen"), ws);
-      rfb.scaleViewport = true;
-      rfb.resizeSession = false;
-      rfb.showDotCursor = true;
-
-      rfb.addEventListener("connect", () => {
-        setStatus("Connected", true);
-        setHint("Desktop connected.");
-      });
-      rfb.addEventListener("disconnect", event => {
-        const reason = event.detail && event.detail.reason;
-        setStatus("Disconnected", false);
-        setHint(reason ? "Desktop disconnected: " + reason : "Desktop disconnected.");
-      });
-      rfb.addEventListener("credentialsrequired", () => {
-        setStatus("VNC authentication required", false);
-        setHint("The VNC server requested a password. Check the Kaggle VNC configuration.");
-      });
-      setStatus("Connecting to Ubuntu…", false);
-    } catch (error) {
-      const message = error && error.message ? error.message : String(error);
-      setHint("Connection error: " + message);
-      button.disabled = false;
-      button.textContent = "Try again ↗";
-      setStatus("Connection failed", false);
+    } catch (_) {
+      showToast("Fullscreen is not available in this browser.");
     }
-  });
+  };
 
-  $("disconnectBtn").addEventListener("click", () => {
-    if (rfb) rfb.disconnect();
+  const disconnect = () => {
+    if (rfb) {
+      try { rfb.disconnect(); } catch (_) {}
+    }
     rfb = null;
     $("viewer").classList.add("hidden");
     $("welcome").classList.remove("hidden");
+    $("screenLoading").classList.remove("hidden");
     $("connectBtn").disabled = false;
-    $("connectBtn").textContent = "Connect desktop ↗";
-    setStatus("Not connected", false);
-    setHint("Disconnected. Tap Connect desktop to reconnect.");
+    $("connectBtn").innerHTML = '<span>Connect desktop</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
+    setStatus("Ready to connect", false);
+    setHint("Connect to your running desktop session to continue.");
+    document.body.classList.remove("in-workspace");
+    showToast("Desktop disconnected");
+  };
+
+  const openHelp = () => {
+    closeMenu();
+    $("helpOverlay").classList.remove("hidden");
+    $("closeHelpBtn").focus();
+  };
+  const closeHelp = () => $("helpOverlay").classList.add("hidden");
+
+  $("connectBtn").addEventListener("click", async () => {
+    if (!cfg.apiBase || !cfg.websocketBase) {
+      setHint("Connection URLs are missing from config.js.");
+      return;
+    }
+
+    const token = window.prompt("Enter the private desktop session token:");
+    if (!token) return;
+
+    const button = $("connectBtn");
+    button.disabled = true;
+    button.textContent = "Connecting…";
+    setStatus("Checking session", false);
+    setHint("Verifying your desktop session…");
+
+    try {
+      const response = await fetch(cfg.apiBase.replace(/\/$/, "") + "/session", {
+        method: "GET",
+        headers: { Authorization: "Bearer " + token },
+        cache: "no-store"
+      });
+      if (!response.ok) {
+        let message = "Session unavailable (HTTP " + response.status + ")";
+        try { const data = await response.json(); if (data.detail) message = data.detail; } catch (_) {}
+        throw new Error(message);
+      }
+
+      setStatus("Loading remote viewer", false);
+      const { default: RFB } = await import("https://cdn.jsdelivr.net/gh/novnc/noVNC@v1.5.0/core/rfb.js");
+      if (!RFB) throw new Error("Remote viewer module could not load.");
+
+      $("welcome").classList.add("hidden");
+      $("viewer").classList.remove("hidden");
+      document.body.classList.add("in-workspace");
+      $("screenLoading").classList.remove("hidden");
+
+      const wsUrl = cfg.websocketBase.replace(/\/$/, "") + "/?token=" + encodeURIComponent(token);
+      rfb = new RFB($("screen"), wsUrl);
+      rfb.scaleViewport = fitToScreen;
+      rfb.resizeSession = false;
+      rfb.showDotCursor = false;
+
+      rfb.addEventListener("connect", () => {
+        $("screenLoading").classList.add("hidden");
+        setStatus("Connected", true);
+        showToast("Ubuntu desktop connected");
+      });
+      rfb.addEventListener("disconnect", event => {
+        $("screenLoading").classList.remove("hidden");
+        const reason = event.detail && event.detail.reason;
+        setStatus("Disconnected", false);
+        showToast(reason || "Desktop connection closed");
+      });
+      rfb.addEventListener("credentialsrequired", () => {
+        setStatus("VNC authentication required", false);
+        showToast("The VNC server requested a password.");
+      });
+      setStatus("Connecting to desktop", false);
+      closeMenu();
+    } catch (error) {
+      const message = error && error.message ? error.message : String(error);
+      setStatus("Connection failed", false);
+      setHint(message);
+      button.disabled = false;
+      button.innerHTML = '<span>Try again</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
+    }
   });
 
-  $("fullscreenBtn").addEventListener("click", () => {
-    if ($("screen").requestFullscreen) $("screen").requestFullscreen();
+  $("menuBtn").addEventListener("click", event => {
+    event.stopPropagation();
+    const menu = $("appMenu");
+    const opening = menu.classList.contains("hidden");
+    menu.classList.toggle("hidden", !opening);
+    $("menuBtn").setAttribute("aria-expanded", String(opening));
   });
+
+  $("appMenu").addEventListener("click", event => {
+    const item = event.target.closest("[data-action]");
+    if (!item) return;
+    const action = item.dataset.action;
+    closeMenu();
+    if (action === "fullscreen") toggleFullscreen();
+    if (action === "fit") setFit(!fitToScreen);
+    if (action === "input") openHelp();
+    if (action === "disconnect") disconnect();
+  });
+
+  $("fullscreenBtn").addEventListener("click", toggleFullscreen);
+  $("closeHelpBtn").addEventListener("click", closeHelp);
+  $("helpDoneBtn").addEventListener("click", closeHelp);
+  $("helpOverlay").addEventListener("click", event => {
+    if (event.target === $("helpOverlay")) closeHelp();
+  });
+
+  document.addEventListener("click", event => {
+    if (!$("appMenu").contains(event.target) && event.target !== $("menuBtn")) closeMenu();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      closeMenu();
+      closeHelp();
+    }
+    if ((event.key === "f" || event.key === "F") && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
+      event.preventDefault();
+      toggleFullscreen();
+    }
+  });
+  document.addEventListener("fullscreenchange", () => {
+    $("fullscreenBtn").setAttribute("aria-label", document.fullscreenElement ? "Exit fullscreen" : "Enter fullscreen");
+  });
+
+  // Let the browser deliver the full mouse button and wheel stream to noVNC.
+  // Suppress only the browser's own context menu over the remote desktop.
+  $("screen").addEventListener("contextmenu", event => event.preventDefault());
 })();
