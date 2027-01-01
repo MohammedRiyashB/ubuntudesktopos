@@ -34,7 +34,7 @@ Add the environment setting in `frontend/config.js` (or edit the file before dep
    ```bash
    bash kaggle/start.sh
    ```
-4. Copy the API and WebSocket tunnel URLs into the frontend configuration.
+4. Copy the API and WebSocket tunnel URLs into the frontend configuration. The browser will prompt for the private session token; do not commit it.
 5. Keep the notebook session running while using the desktop.
 
 Kaggle does not provide a permanent public server. You must create a secure tunnel using a provider/account you trust. Do not expose the desktop bridge to the public internet without access control.
@@ -50,7 +50,7 @@ export DESKTOP_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(3
 uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
 ```
 
-The API reports whether the VNC desktop is reachable. The WebSocket bridge listens on port 6080 and requires the same bearer token in the `?token=` query parameter.
+The API reports whether the VNC desktop is reachable. The WebSocket bridge listens on port 6080 and requires the same bearer token in the `?token=` query parameter. The frontend asks for this token at connection time and does not save it in the repository.
 
 ## Security
 
