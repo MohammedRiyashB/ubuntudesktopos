@@ -64,7 +64,7 @@ curl -fsSL https://raw.githubusercontent.com/MohammedRiyashB/ubuntudesktopos/mai
 
 The command installs the Termux Python packages, starts the local keyboard server on port **8765**, and opens the K120-style keyboard page in Chrome. Turn the phone sideways and press a key to enter keyboard fullscreen.
 
-The TV frontend automatically tries the usual Android hotspot gateway addresses and connects to the first Termux keyboard server it finds. Keyboard text and key events travel directly over the hotspot LAN to the TV; no PIN, Cloudflare tunnel or Render backend is used for keyboard input.
+The phone keyboard server opens an authenticated Samsung Remote WebSocket directly to the TV on port 8002. Phone key presses travel from the phone to the TV over the hotspot LAN; the Render frontend and Kaggle desktop backend are not in this keyboard path. The TV frontend does not need a second keyboard WebSocket connection.
 
 ## Use the TV
 
@@ -73,12 +73,12 @@ The TV frontend automatically tries the usual Android hotspot gateway addresses 
 3. The Linux desktop opens in the viewer.
 4. The three-dot menu has only **Fullscreen** and **Enable Sound**.
 
-The TV's PIN input is read-only so its pop-up keyboard is not opened. The USB mouse remains native noVNC input: left-click, right-click and wheel scrolling are handled by noVNC rather than a simulated pointer. Remote input is explicitly enabled (`viewOnly=false`), and viewport dragging is disabled so mouse drags remain desktop actions.
+The TV PIN field accepts direct Samsung remote key input and uses `inputmode=none` to suppress the on-screen keyboard where supported. The USB mouse remains native noVNC input: left-click, right-click and wheel scrolling are handled by noVNC rather than a simulated pointer. Remote input is explicitly enabled (`viewOnly=false`), and viewport dragging is disabled so mouse drags remain desktop actions.
 
 ## Runtime notes
 
 - The Kaggle session and both desktop tunnels must remain active while using the remote desktop.
 - The phone and TV must remain connected to the same phone hotspot for local keyboard input.
-- The local keyboard IP candidates are `192.168.43.1`, `192.168.232.1`, `192.168.137.1` and `192.168.1.1`. Change `phoneKeyboardHosts` only if the phone uses a different hotspot gateway.
+- The phone keyboard server connects directly to the paired TV using the TV's hotspot IP. If the TV receives a different hotspot IP later, update `SAMSUNG_TV_IP` or the `TV_IP` default in `termux/keyboard_server.py`.
 - If `Enable Sound` cannot capture audio, check the PulseAudio startup log at `/tmp/ubuntu-pulseaudio.log` in Kaggle.
 - CPU-only remote desktop performance depends on the Kaggle session and network path. Instant/zero-latency streaming cannot be guaranteed.
