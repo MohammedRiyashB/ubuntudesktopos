@@ -58,7 +58,7 @@
     try {
       const base = cfg.websocketBase.replace(/\/$/, "");
       const audioUrl = base + "/?token=" + encodeURIComponent(sessionToken) + "&channel=audio";
-      audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
       await audioContext.resume();
       audioNextTime = audioContext.currentTime + 0.06;
       audioSocket = new WebSocket(audioUrl);
@@ -94,6 +94,8 @@
       audioSocket.onclose = () => {
         if (soundEnabled) {
           setSoundMenu(false);
+          if (audioContext) { try { audioContext.close(); } catch (_) {} audioContext = null; }
+          audioSocket = null;
           showToast("Desktop sound disconnected");
         }
       };
