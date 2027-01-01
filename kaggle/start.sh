@@ -66,14 +66,20 @@ for _ in $(seq 1 15); do
   sleep 1
 done
 if [[ "$PULSE_READY" == "1" ]]; then
-  if ! pactl list short sinks | awk '{print $2}' | grep -qx "RemoteDesktop"; then
-    pactl load-module module-null-sink sink_name=RemoteDesktop sink_properties=device.description=RemoteDesktop >/dev/null
+  if ! pactl list short sinks 2>/dev/null | awk '{print $2}' | grep -qx "RemoteDesktop"; then
+    if ! pactl load-module module-null-sink sink_name=RemoteDesktop sink_properties=device.description=RemoteDesktop >/dev/null 2>&1; then
+      PULSE_READY=0
+    fi
   fi
-  pactl set-default-sink RemoteDesktop >/dev/null
-  export PULSE_SINK=RemoteDesktop
-  echo "Virtual audio output ready: RemoteDesktop"
-else
-  echo "WARNING: PulseAudio did not start. Desktop video and mouse will work; Enable Sound will be unavailable."
+  if [[ "$PULSE_READY" == "1" ]] && pactl set-default-sink RemoteDesktop >/dev/null 2>&1; then
+    export PULSE_SINK=RemoteDesktop
+    echo "Virtual audio output ready: RemoteDesktop"
+  else
+    PULSE_READY=0
+  fi
+fi
+if [[ "$PULSE_READY" != "1" ]]; then
+  echo "WARNING: PulseAudio virtual output unavailable. Desktop video and mouse will work; Enable Sound will be unavailable."
 fi
 
 # 1080p virtual display; do not expose the VNC TCP port outside the Kaggle container.
