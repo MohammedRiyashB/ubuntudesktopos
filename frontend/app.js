@@ -10,6 +10,7 @@
   let audioNextTime = 0;
   let soundEnabled = false;
   let phoneSocket = null;
+  let phoneRetryTimer = null;
   let toastTimer = null;
 
   const showToast = message => {
@@ -109,17 +110,28 @@
   };
 
   const connectPhoneKeyboard = () => {
+    if (!rfb) return;
     const host = String(cfg.phoneKeyboardHost || "192.168.43.1").trim();
-    if (!host || !rfb) return;
+    if (!host) return;
+    if (phoneRetryTimer) { clearTimeout(phoneRetryTimer); phoneRetryTimer = null; }
     try { if (phoneSocket) phoneSocket.close(); } catch (_) {}
     try {
-      phoneSocket = new WebSocket("ws://" + host + ":8765/ws?role=tv");
-      phoneSocket.onopen = () => showToast("Phone keyboard linked");
-      phoneSocket.onerror = () => {
-        // Phone input is optional; do not interrupt desktop mouse use.
+      const candidate = new WebSocket("ws://" + host + ":8765/ws?role=tv");
+      phoneSocket = candidate;
+      let connected = false;
+      candidate.onopen = () => {
+        connected = true;
+        showToast("Phone keyboard linked");
+      };
+      candidate.onerror = () => {
         console.info("Phone keyboard is not reachable at", host);
       };
-      phoneSocket.onmessage = event => {
+      candidate.onclose = () => {
+        if (phoneSocket === candidate) phoneSocket = null;
+        if (rfb) phoneRetryTimer = setTimeout(connectPhoneKeyboard, 2500);
+        if (connected) showToast("Phone keyboard disconnected; retrying");
+      };
+      candidate.onmessage = event => {
         if (!rfb || typeof event.data !== "string") return;
         let message;
         try { message = JSON.parse(event.data); } catch (_) { return; }
@@ -136,7 +148,9 @@
           KP6:0xffb6,KP7:0xffb7,KP8:0xffb8,KP9:0xffb9,KP_DECIMAL:0xffae,
           KP_DIVIDE:0xffaf,KP_MULTIPLY:0xffaa,KP_SUBTRACT:0xffad,KP_ADD:0xffab,KP_ENTER:0xff8d,
           BACKQUOTE:0x60,MINUS:0x2d,EQUAL:0x3d,BRACKET_LEFT:0x5b,BRACKET_RIGHT:0x5d,
-          BACKSLASH:0x5c,SEMICOLON:0x3b,QUOTE:0x27,COMMA:0x2c,PERIOD:0x2e,SLASH:0x2f
+          BACKSLASH:0x5c,SEMICOLON:0x3b,QUOTE:0x27,COMMA:0x2c,PERIOD:0x2e,SLASH:0x2f,
+          DIGIT1:0x31,DIGIT2:0x32,DIGIT3:0x33,DIGIT4:0x34,DIGIT5:0x35,
+          DIGIT6:0x36,DIGIT7:0x37,DIGIT8:0x38,DIGIT9:0x39,DIGIT0:0x30
         };
         const sendKey = (sym, down) => rfb.sendKey(sym, "Unidentified", down);
         const tap = sym => { sendKey(sym, true); sendKey(sym, false); };
@@ -144,7 +158,6 @@
           const name = String(raw || "").toUpperCase();
           if (keysyms[name]) return keysyms[name];
           if (/^[A-Z]$/.test(name)) return name.toLowerCase().charCodeAt(0);
-          if (/^DIGIT[0-9]$/.test(name)) return name.slice(-1).charCodeAt(0);
           return 0;
         };
         if (message.type === "tap") {
@@ -158,37 +171,17 @@
           }
           tap(sym);
           for (const mod of held.reverse()) sendKey(mod, false);
-        } else if (message.type === "key") {
-          const name = String(message.key || "").toUpperCase();
-          let sym = keysyms[name];
-          if (!sym && /^[A-Z]$/.test(name)) sym = name.toLowerCase().charCodeAt(0);
-          if (!sym && /^DIGIT[0-9]$/.test(name)) sym = name.slice(-1).charCodeAt(0);
-          if (!sym) return;
-          if (typeof message.down === "boolean") sendKey(sym, message.down);
-          else tap(sym);
-        } else if (message.type === "chord" && Array.isArray(message.keys)) {
-          const down = [];
-          for (const name of message.keys) {
-            const upper = String(name).toUpperCase();
-            let sym = keysyms[upper];
-            if (!sym && /^[A-Z]$/.test(upper)) sym = upper.toLowerCase().charCodeAt(0);
-            if (sym) { sendKey(sym, true); down.push(sym); }
-          }
-          for (const sym of down.reverse()) sendKey(sym, false);
-        } else if (message.type === "text" && typeof message.text === "string") {
-          for (const char of message.text) {
-            const cp = char.codePointAt(0);
-            tap(cp <= 0xff ? cp : (0x01000000 | cp));
-          }
         }
       };
     } catch (error) {
       console.info("Phone keyboard connection could not start:", error);
+      phoneRetryTimer = setTimeout(connectPhoneKeyboard, 2500);
     }
   };
 
   const disconnect = async () => {
     await stopSound();
+    if (phoneRetryTimer) { clearTimeout(phoneRetryTimer); phoneRetryTimer = null; }
     if (phoneSocket) { try { phoneSocket.close(); } catch (_) {} phoneSocket = null; }
     if (rfb) { try { rfb.disconnect(); } catch (_) {} }
     rfb = null;
@@ -277,7 +270,8 @@
     $("menuBtn").setAttribute("aria-expanded", String(opening));
   });
   $("appMenu").addEventListener("click", event => {
-    const action = event.target.closest("[data-action]")?.dataset.action;
+    const actionButton = event.target.closest("[data-action]");
+    const action = actionButton ? actionButton.dataset.action : "";
     if (!action) return;
     if (action === "fullscreen") { closeMenu(); toggleFullscreen(); }
     if (action === "sound") toggleSound();
