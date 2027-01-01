@@ -3,57 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#080b09">
-<title>Ubuntu Cloud Workspace</title>
-<link rel="stylesheet" href="style.css?v=tvfull-20270101b">
+<meta name="theme-color" content="#070a08">
+<title>UbuntuDesktopOS</title>
+<link rel="stylesheet" href="style.css?v=k120-tv-20270101">
 <script src="config.js"></script>
 </head>
 <body>
-<main id="appShell" class="app-shell">
-  <section id="viewer" class="viewer hidden" aria-label="Ubuntu remote desktop">
-    <div id="screen" tabindex="0" aria-label="Remote Ubuntu desktop">
-      <div id="screenLoading" class="screen-loading"><span class="loader"></span><span>Connecting to Ubuntu…</span></div>
-    </div>
+<main id="appShell">
+  <section id="viewer" class="hidden" aria-label="Remote Linux desktop">
+    <div id="screen" tabindex="0" aria-label="Remote Linux desktop"></div>
+    <div id="screenLoading" class="screen-loading"><span class="loader"></span><span>Starting desktop…</span></div>
   </section>
 
-  <header id="bar">
+  <header id="bar" class="hidden">
     <div id="menu-wrap">
-      <button id="menuBtn" type="button" aria-label="Open controls menu" aria-expanded="false">⋮</button>
-      <nav id="appMenu" aria-label="Workspace controls">
-        <button class="menu-item" type="button" data-action="fullscreen">⛶ &nbsp; Fullscreen</button>
-        <button class="menu-item" type="button" data-action="fit">▣ &nbsp; Fit to screen <span id="fitCheck">✓</span></button>
-        <button class="menu-item" type="button" data-action="input">⌨ &nbsp; Mouse &amp; keyboard help</button>
-        <button class="menu-item" type="button" data-action="phone-keyboard">▦ &nbsp; Pair phone keyboard</button>
-        <div class="menu-separator"></div>
-        <button class="menu-item danger" type="button" data-action="disconnect">↪ &nbsp; Disconnect desktop</button>
+      <button id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false">⋮</button>
+      <nav id="appMenu" aria-label="Desktop menu">
+        <button class="menu-item" type="button" data-action="fullscreen"><span>⛶</span> Fullscreen</button>
+        <button class="menu-item" type="button" data-action="sound"><span id="soundIcon">◖))</span> <span id="soundLabel">Enable Sound</span><b id="soundCheck"></b></button>
       </nav>
     </div>
   </header>
 
   <section id="welcome" class="login-screen">
     <form id="loginPanel" autocomplete="off">
-      <div class="eyebrow"><span></span> PRIVATE CLOUD SESSION</div>
-      <div id="logo">UBUNTU <span>CLOUD</span></div>
-      <p>Your Linux workspace, streamed securely to your TV. Enter your desktop PIN to continue.</p>
-      <label for="tokenInput">DESKTOP PIN</label>
-      <input id="tokenInput" type="password" placeholder="Enter your 6-digit PIN" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <button id="connectBtn" type="button"><span>CONNECT TO DESKTOP</span><b>→</b></button>
-      <div id="hint" role="status" aria-live="polite">Your Kaggle desktop session must be running.</div>
-      <div class="login-foot"><i></i> SECURE REMOTE SESSION</div>
+      <div class="brand-mark"><span></span><span></span><span></span></div>
+      <div class="eyebrow">PRIVATE LINUX DESKTOP</div>
+      <h1>Ubuntu<span>Desktop</span></h1>
+      <p>Enter your six-digit access PIN to open your desktop.</p>
+      <label for="pinInput">DESKTOP PIN</label>
+      <input id="pinInput" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="• • • • • •" autocomplete="one-time-code" required>
+      <button id="connectBtn" type="submit"><span>CONNECT</span><b>→</b></button>
+      <div id="hint" role="status" aria-live="polite">Your desktop session must be running.</div>
     </form>
   </section>
-
-  <div id="helpOverlay" class="help-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
-    <section class="help-card">
-      <div class="help-head"><div><small>INPUT GUIDE</small><h2 id="helpTitle">Desktop controls</h2></div><button id="closeHelpBtn" type="button" aria-label="Close">×</button></div>
-      <article><b>USB / Bluetooth mouse</b><p>Move the pointer, left-click to select, right-click for context menus, and use the wheel to scroll.</p></article>
-      <article><b>Keyboard</b><p>Click inside the desktop to focus it, then type normally. USB keyboards connected to the TV browser are supported by the browser.</p></article>
-      <article><b>Touch</b><p>Tap to click and drag to move. Scrolling depends on your browser's touch input support.</p></article>
-      <button id="helpDoneBtn" type="button">GOT IT</button>
-    </section>
-  </div>
-<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 </main>
-<script type="module" src="app.js?v=tvfull-20270101b"></script>
+<script type="module" src="app.js?v=k120-tv-20270101"></script>
 </body>
 </html>
