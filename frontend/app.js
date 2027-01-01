@@ -200,7 +200,7 @@
           DIGIT1:0x31,DIGIT2:0x32,DIGIT3:0x33,DIGIT4:0x34,DIGIT5:0x35,
           DIGIT6:0x36,DIGIT7:0x37,DIGIT8:0x38,DIGIT9:0x39,DIGIT0:0x30
         };
-        const sendKey = (sym, down) => rfb.sendKey(sym, "Unidentified", down);
+        const sendKey = (sym, down) => rfb.sendKey(sym, null, down);
         const tap = sym => { sendKey(sym, true); sendKey(sym, false); };
         const resolveKey = raw => {
           const name = String(raw || "").toUpperCase();
