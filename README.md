@@ -46,7 +46,12 @@ Replace `123456` with your own PIN. The script installs Python dependencies, XFC
 
 The desktop API checks that the VNC port is actually listening before issuing a session. The PIN endpoint rejects invalid PIN lengths and rate-limits repeated incorrect attempts. The resulting signed session token expires after 12 hours.
 
-Copy the printed API HTTPS URL into `apiBase` in `frontend/config.js`, and the printed WebSocket URL with `https` changed to `wss` into `websocketBase`. Quick Tunnel URLs change when Kaggle restarts. **These two tunnels are only for the desktop/API; neither is used for the phone keyboard.**
+After Kaggle prints the two URLs, update only these two values in the Render service's **Environment** page (do not edit `config.js`):
+
+- `API_BASE_URL` = the API HTTPS URL
+- `WEBSOCKET_BASE_URL` = the WebSocket URL with `https` changed to `wss`
+
+The Render static site must have **Root Directory** `frontend` and **Build Command** `bash build.sh` (Publish Directory remains `.`). The build script generates `config.js` from those environment variables on every deploy. Quick Tunnel URLs change when Kaggle restarts, so update the two Render variables and redeploy each time. **These two tunnels are only for the desktop/API; neither is used for the phone keyboard.**
 
 ## Start the local phone keyboard
 
