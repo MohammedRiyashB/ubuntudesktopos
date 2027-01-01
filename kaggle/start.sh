@@ -22,7 +22,6 @@ if [[ "$ARCH" == "amd64" ]]; then
     https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
   apt-get install -y -qq /tmp/google-chrome-stable.deb
   rm -f /tmp/google-chrome-stable.deb
-  xdg-settings set default-web-browser google-chrome.desktop || true
 else
   echo "Google Chrome stable package requires amd64; found $ARCH."
 fi
@@ -38,6 +37,7 @@ Xvfb :1 -screen 0 1920x1080x24 -ac +extension RANDR >/tmp/ubuntu-xvfb.log 2>&1 &
 sleep 2
 dbus-launch --exit-with-session startxfce4 >/tmp/ubuntu-xfce.log 2>&1 &
 sleep 5
+xdg-settings set default-web-browser google-chrome.desktop 2>/dev/null || true
 
 # Use a clean dark XFCE appearance and make the file manager easy to find.
 xfconf-query -c xsettings -p /Net/ThemeName -s Adwaita-dark 2>/dev/null || true
