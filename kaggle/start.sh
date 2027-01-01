@@ -119,6 +119,10 @@ if [[ -x /usr/bin/google-chrome-stable ]]; then
     "$CHROME_HOME/.config/google-chrome" "$CHROME_HOME/.local/share/applications"
   if getent group pulse >/dev/null 2>&1; then
     usermod -aG pulse "$CHROME_USER" || true
+    if [[ -f /var/run/pulse/.config-cookie ]]; then
+      chgrp pulse /var/run/pulse/.config-cookie || true
+      chmod 640 /var/run/pulse/.config-cookie || true
+    fi
   fi
   install -d -m 700 -o "$CHROME_USER" -g "$CHROME_USER" /tmp/runtime-desktop
 
@@ -127,16 +131,24 @@ if [[ -x /usr/bin/google-chrome-stable ]]; then
 set -Eeuo pipefail
 CHROME_USER="desktop"
 CHROME_HOME="/home/$CHROME_USER"
+# Prefer real GPU acceleration when Kaggle exposes a GPU; otherwise use the
+# stable software path that avoids the colored Xvfb/VNC artifacts.
+CHROME_GPU_ARGS=(--disable-gpu --disable-gpu-compositing)
+if [[ -c /dev/dri/renderD128 || -c /dev/nvidia0 ]] || {
+  command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L 2>/dev/null | grep -q 'GPU ';
+}; then
+  CHROME_GPU_ARGS=(--ignore-gpu-blocklist)
+fi
 exec runuser -u "$CHROME_USER" -- env \
   -u DBUS_SESSION_BUS_ADDRESS \
   HOME="$CHROME_HOME" USER="$CHROME_USER" LOGNAME="$CHROME_USER" \
   DISPLAY="${DISPLAY:-:1}" XDG_RUNTIME_DIR=/tmp/runtime-desktop \
   PULSE_SERVER=unix:/run/pulse/native PULSE_SINK=RemoteDesktop \
+  PULSE_COOKIE=/var/run/pulse/.config-cookie \
   /usr/bin/google-chrome-stable \
   --user-data-dir="$CHROME_HOME/.config/google-chrome" \
-  --start-maximized \
-  --disable-dev-shm-usage \
-  --disable-gpu --disable-gpu-compositing \
+  --start-maximized --disable-dev-shm-usage \
+  "${CHROME_GPU_ARGS[@]}" \
   --no-first-run --no-default-browser-check "$@"
 CHROME
   chmod 755 /usr/local/bin/ubuntudesktop-chrome
